@@ -1,6 +1,6 @@
 ---
 name: talos-antigravity-workbench
-description: 在 macOS 上无侵入安装、更新或卸载 TALOS Antigravity 桌面工作台轻量启动器（简体中文/英文实时切换、Google/Claude/Codex 三套主题与布局、三环额度统计、新对话自动命名）。
+description: 在 macOS 上无侵入安装、更新或卸载 TALOS Antigravity 桌面工作台轻量启动器（简体中文/英文实时切换、Google/Claude/Codex 三套主题与布局、三环额度统计、新对话自动命名）。仅用于本机 Antigravity 桌面工作台启动器的安装、更新、验证与卸载；不用于非 macOS 系统、修改原版 Antigravity.app 或通用插件开发。
 ---
 
 # TALOS Antigravity 桌面工作台安装指南（Agent Skill）
