@@ -14,6 +14,7 @@
   const validFont = v => ['default','sans','serif','mono'].includes(v);
   const validWidth = v => ['default','focus','wide','full'].includes(v);
   const validSend = v => v==='enter' || v==='cmd-enter';
+  const sendModifier = /^Win/i.test(navigator.userAgentData?.platform || navigator.platform) ? 'Ctrl' : 'Cmd';
   const validNotify = v => v==='on' || v==='off';
   const validPicker = v => v==='codex' || v==='native';
   const style = document.createElement('style');
@@ -190,7 +191,9 @@
   const quotaLabel=document.createElement('span');quotaLabel.className='aw-settings-label';
   const quotaGroup=document.createElement('div');quotaGroup.className='aw-settings-pill';quotaGroup.setAttribute('role','radiogroup');
   const quotaButtons=new Map();
-  for(const code of ['on','off']) {
+  const nativeQuota = initialQuota === 'native-settings';
+  if (nativeQuota) quotaGroup.removeAttribute('role');
+  for(const code of nativeQuota ? [] : ['on','off']) {
     const btn=document.createElement('button');btn.type='button';btn.className='aw-settings-pill-btn';
     btn.dataset.awQuota=code;btn.setAttribute('role','radio');
     btn.addEventListener('click',()=>chooseQuota(code));
@@ -250,9 +253,12 @@
       setAttr(btn,'aria-checked',String(code===currentLang));
       setTitle(btn,code==='zh'?(zh?'切换为简体中文':'Switch to Simplified Chinese'):(zh?'切换为英文原版':'Switch to English'));
     }
-    const qLabel=zh?'CLI 额度查询':'CLI Quota Polling';
+    const qLabel=nativeQuota ? (zh?'模型额度':'Model Quota') : (zh?'CLI 额度查询':'CLI Quota Polling');
     setText(quotaLabel,qLabel);
     setAttr(quotaGroup,'aria-label',qLabel);
+    if (nativeQuota) {
+      setText(quotaGroup,zh?'设置 → 模型':'Settings → Models');
+    }
     for(const [code,btn] of quotaButtons) {
       setAttr(btn,'aria-checked',String(code===currentQuota));
       setText(btn,code==='on'?(zh?'开启':'On'):(zh?'关闭':'Off'));
@@ -274,8 +280,12 @@
     for(const [c,btn] of widthCtl.map){setAttr(btn,'aria-checked',String(c===currentWidth));setText(btn,zh?wZh[c]:wEn[c]);}
     const sLabel=zh?'发送快捷键':'Send Shortcut';
     setText(sendCtl.label,sLabel);setAttr(sendCtl.group,'aria-label',sLabel);
-    const sZh={enter:'Enter','cmd-enter':'⌘+Enter'}, sEn={enter:'Enter','cmd-enter':'⌘+Enter'};
-    for(const [c,btn] of sendCtl.map){setAttr(btn,'aria-checked',String(c===currentSend));setText(btn,zh?sZh[c]:sEn[c]);setTitle(btn,c==='cmd-enter'?(zh?'Enter 换行，Cmd+Enter 发送（防误发）':'Enter for newline, Cmd+Enter to send'):(zh?'默认 Enter 发送':'Default Enter to send'));}
+    for(const [code,btn] of sendCtl.map) {
+      const modified = code === 'cmd-enter';
+      setAttr(btn,'aria-checked',String(code===currentSend));
+      setText(btn,modified ? (sendModifier === 'Cmd' ? '⌘' : sendModifier) + '+Enter' : 'Enter');
+      setTitle(btn,modified ? (zh ? `Enter 换行，${sendModifier}+Enter 发送（防误发）` : `Enter for newline, ${sendModifier}+Enter to send`) : (zh ? '默认 Enter 发送' : 'Default Enter to send'));
+    }
     const nLabel=zh?'任务完成通知':'Task Notifications';
     setText(notifyCtl.label,nLabel);setAttr(notifyCtl.group,'aria-label',nLabel);
     for(const [c,btn] of notifyCtl.map){setAttr(btn,'aria-checked',String(c===currentNotify));setText(btn,c==='on'?(zh?'开启':'On'):(zh?'关闭':'Off'));}

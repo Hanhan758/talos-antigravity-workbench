@@ -6,7 +6,9 @@
   "scripts": {
     "install:mac": "bash ./scripts/install.sh",
     "uninstall:mac": "bash ./scripts/uninstall.sh",
-    "test": "node ./tests/smoke.mjs && node --test ./tests/enhancements.test.mjs"
+    "install:win": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./scripts/windows.ps1 Install",
+    "uninstall:win": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./scripts/windows.ps1 Uninstall",
+    "test": "node ./tests/smoke.mjs && node --test ./tests/enhancements.test.mjs ./tests/windows-data.test.mjs ./tests/windows-launch.test.mjs"
   },
   "engines": {
     "node": ">=22.13.0"

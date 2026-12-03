@@ -7,6 +7,8 @@ const { randomUUID } = require('node:crypto');
 const { execFile } = require('node:child_process');
 
 function resolveCli() {
+  // Windows 使用桌面应用自身的模型菜单。
+  if (process.platform === 'win32') return null;
   const candidates = [
     process.env.ANTIGRAVITY_CLI_PATH,
     path.join(os.homedir(), '.local/bin/agy'),

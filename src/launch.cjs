@@ -6,14 +6,22 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { spawn, execFileSync } = require('node:child_process');
 
-const bundle = path.resolve(process.env.ANTIGRAVITY_APP_PATH || '/Applications/Antigravity.app');
-const executable = path.join(bundle, 'Contents/MacOS/Antigravity');
-const profile = path.join(os.homedir(), 'Library/Caches/antigravity-local-zh');
+const { cacheDir: profile, localRoot, isOwned, isPrivate } = require('./platform-paths.cjs');
+const isWindows = process.platform === 'win32';
+const appPath = process.env.ANTIGRAVITY_APP_PATH;
+if (isWindows && (!appPath || !path.isAbsolute(appPath) || path.basename(appPath).toLowerCase() !== 'antigravity.exe')) {
+  throw new Error('请通过已安装的 TALOS Antigravity Workbench 启动官方桌面应用。');
+}
+const executable = isWindows ? appPath : path.resolve(appPath || '/Applications/Antigravity.app', 'Contents/MacOS/Antigravity');
+if (isWindows && !fs.lstatSync(localRoot).isDirectory()) throw new Error('工作台目录无效');
+fs.mkdirSync(profile, { recursive: true, mode: 0o700 });
+const profileStat = fs.lstatSync(profile);
+if (!profileStat.isDirectory() || !isPrivate(profileStat)) throw new Error('状态目录必须是当前用户独享的目录');
 const statusPath = path.join(profile, 'status.json');
 const script = fs.readFileSync(path.join(__dirname, 'localization.js'), 'utf8').trim().replace(/;$/, '');
-fs.mkdirSync(profile, { recursive: true, mode: 0o700 });
 const panelScript = fs.readFileSync(path.join(__dirname, 'panel.js'), 'utf8').trim().replace(/;$/, '');
-const quotaScript = fs.readFileSync(path.join(__dirname, 'quota.js'), 'utf8').trim();
+const quotaScript = fs.readFileSync(path.join(__dirname, 'quota.js'), 'utf8').trim()
+  .replace('__AG_CLI_QUOTA_AVAILABLE__', String(!isWindows));
 const extrasBaseScript = fs.readFileSync(path.join(__dirname, 'workbench-extras.js'), 'utf8').trim().replace(/;$/, '');
 const modelPickerBaseScript = fs.readFileSync(path.join(__dirname, 'model-picker.js'), 'utf8').trim().replace(/;$/, '');
 const appearancePref = require('./appearance-pref.cjs');
@@ -47,13 +55,8 @@ const themeSessions = new Map();
 const { summaryFor } = require('./turn-usage.cjs');
 const { readMetrics } = require('./metrics.cjs');
 const { createQuotaReader } = require('./quota-cli.cjs');
-const profileStat = fs.lstatSync(profile);
-if (!profileStat.isDirectory() || profileStat.uid !== process.getuid() || (profileStat.mode & 0o077)) {
-  throw new Error('状态目录必须是当前用户独享的目录');
-}
-
-// 已运行的原版应用需要用户自行正常退出，避免打断会话。
-const running = execFileSync('/bin/ps', ['-ax', '-o', 'pid=,comm='], { encoding: 'utf8' })
+// Windows 启动器已核验 exe 签名并检查该路径是否正在运行。
+const running = !isWindows && execFileSync('/bin/ps', ['-ax', '-o', 'pid=,comm='], { encoding: 'utf8' })
   .split('\n').map(line => line.trim().match(/^(\d+)\s+(.+)$/))
   .find(entry => entry && entry[2] === executable);
 if (running) return;
@@ -68,7 +71,7 @@ const receipts = require('./title-receipts.cjs').createReceipts(profile);
 const namingScript = ['title-format.js','native-rename.js','title-session.js'].map(name =>
   fs.readFileSync(path.join(__dirname,name),'utf8').trim() + ';'
 ).join('\n');
-const quotaReader = createQuotaReader();
+const quotaReader = isWindows ? null : createQuotaReader();
 let nextQuotaRetry = 0;
 const sendPipe = app.stdio[3];
 const receivePipe = app.stdio[4];
@@ -134,7 +137,7 @@ receivePipe.on('data', chunk => {
         syncAppearance(message.sessionId,entry.url)
           .then(() => {
             if (message.params.payload === 'quota' || message.params.payload === 'language') {
-              if (message.params.payload === 'quota' && appearancePref.getQuota() !== 'on') quotaReader.invalidate();
+              if (message.params.payload === 'quota' && appearancePref.getQuota() !== 'on') quotaReader?.invalidate();
               return refreshPanel(message.sessionId, entry.url);
             }
           })
@@ -187,9 +190,9 @@ async function refreshPanel(session, targetUrl) {
   }
   const intent = await evaluate(session,targetUrl,
     `return window.__agQuotaSummary?.takeRequest(${info?.mounted === true && info?.pageVisible === true}) ?? null;`);
-  if (intent?.clear) { quotaReader.invalidate(); nextQuotaRetry = 0; }
+  if (intent?.clear) { quotaReader?.invalidate(); nextQuotaRetry = 0; }
   if (!info?.mounted) return { mounted: false };
-  if (info.pageVisible) {
+  if (quotaReader && info.pageVisible) {
     if (appearancePref.getQuota() !== 'on') {
       quotaReader.invalidate();
       await evaluate(session,targetUrl,`window.__agQuotaSummary?.apply(${JSON.stringify({status:'disabled',items:[],seenAt:0,expiresAt:0,stale:false,source:'cli'})}); return true;`);
@@ -274,7 +277,7 @@ function newConversationBirth(candidate, owner) {
   const stat = fs.lstatSync(file,{throwIfNoEntry:false});
   if (!stat) return null;
   const birth = stat.birthtimeMs;
-  if (!stat.isFile() || stat.uid!==process.getuid() || !Number.isFinite(birth) ||
+  if (!stat.isFile() || !isOwned(stat) || !Number.isFinite(birth) ||
       birth<namingStartedAt || birth<since-1500 || birth>now+1000) return false;
   namingOwners.set(id,owner);
   return birth;
@@ -330,7 +333,7 @@ async function syncAppearance(session,url) {
       .replace('__AG_CUSTOM_CSS__',()=>JSON.stringify(currentCustomCss))
       .replace('__AG_INITIAL_APPEARANCE__',()=>JSON.stringify(appearancePref.get()))
       .replace('__AG_INITIAL_LANG__',()=>JSON.stringify(appearancePref.getLang()))
-      .replace('__AG_INITIAL_QUOTA__',()=>JSON.stringify(appearancePref.getQuota()))
+      .replace('__AG_INITIAL_QUOTA__',()=>JSON.stringify(isWindows ? 'native-settings' : appearancePref.getQuota()))
       .replace('__AG_INITIAL_FONT__',()=>JSON.stringify(appearancePref.getFont()))
       .replace('__AG_INITIAL_WIDTH__',()=>JSON.stringify(appearancePref.getWidth()))
       .replace('__AG_INITIAL_SEND__',()=>JSON.stringify(appearancePref.getSend()))
@@ -454,7 +457,7 @@ async function check() {
     const examples = [...labels].filter(label => safeExamples.has(label)).slice(0, 6);
     if (!finished) writeStatus(labels.size ? 'localized' : 'checking', pages.length, labels.size, examples, panel, naming, windows.find(w=>w.appearance)?.appearance ?? null);
   } catch {
-    if (!finished) writeStatus('checking');
+    if (!finished) writeStatus('connection-unavailable');
   } finally {
     if (!finished) setTimeout(check, 2200);
   }
@@ -499,14 +502,21 @@ function finish(phase) {
   finished = true;
   if (userReloadTimer) { clearTimeout(userReloadTimer); userReloadTimer = null; }
   if (userWatcher) { try { userWatcher.close(); } catch {} userWatcher = null; }
-  quotaReader.close();
+  quotaReader?.close();
   for (const callback of pending.values()) callback({ error: true });
   pending.clear();
   writeStatus(phase);
 }
 
-app.once('error', () => finish('launch-failed'));
-app.once('exit', () => finish('closed'));
+app.once('error', () => { process.exitCode = 1; finish('launch-failed'); });
+app.once('exit', (code, signal) => {
+  if (isWindows && (code !== 0 || signal)) {
+    process.exitCode = code || 1;
+    finish('app-failed');
+  } else {
+    finish('closed');
+  }
+});
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
   process.on(sig, () => { finish('terminated'); process.exit(0); });
 }

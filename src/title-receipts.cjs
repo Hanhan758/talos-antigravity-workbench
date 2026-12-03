@@ -1,6 +1,7 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
+const { isPrivate } = require('./platform-paths.cjs');
 const {createHash,randomUUID} = require('node:crypto');
 const digest = value => createHash('sha256').update(value,'utf8').digest('hex');
 const isId = value => typeof value==='string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
@@ -12,7 +13,7 @@ function createReceipts(directory) {
   let records = new Map();
   try {
     const stat = fs.lstatSync(file);
-    if (stat.isFile() && stat.uid===process.getuid() && !(stat.mode&0o077) && stat.size<=65536) {
+    if (stat.isFile() && isPrivate(stat) && stat.size<=65536) {
       const rows=JSON.parse(fs.readFileSync(file,'utf8'));
       if (Array.isArray(rows)) for (const row of rows.slice(-64)) {
         if (row && isId(row.id) && Number.isFinite(row.birth) && isHash(row.firstHash) && (!row.titleHash || isHash(row.titleHash)))

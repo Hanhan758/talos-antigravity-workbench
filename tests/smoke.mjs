@@ -39,8 +39,13 @@ const appCode = fs.readFileSync(path.join(srcDir, 'appearance.js'), 'utf8')
   .replace('__AG_ACCOUNT_CONTEXT__', JSON.stringify({}));
 new vm.Script(`(${appCode.trim().replace(/;$/, '')})`, { filename: 'appearance.js' });
 
-execFileSync('bash', ['-n', path.join(repoRoot, 'scripts/install.sh')], { stdio: 'pipe' });
-execFileSync('bash', ['-n', path.join(repoRoot, 'scripts/uninstall.sh')], { stdio: 'pipe' });
+if (process.platform === 'win32') {
+  execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+    path.join(repoRoot, 'tests/windows-install.ps1')], { stdio: 'inherit' });
+} else {
+  execFileSync('bash', ['-n', path.join(repoRoot, 'scripts/install.sh')], { stdio: 'pipe' });
+  execFileSync('bash', ['-n', path.join(repoRoot, 'scripts/uninstall.sh')], { stdio: 'pipe' });
+}
 
 // 2. Desensitization & sandbox protection check
 const forbidden = [/\/Users\/[a-z0-9_-]+\//i, /TALOS-Workspace/, /talos_state_mcp/, /talos-profile-hub/, /mcp-lifecycle\.cjs/, /orphan-cleanup\.cjs/];

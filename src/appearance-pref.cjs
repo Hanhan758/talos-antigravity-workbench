@@ -1,118 +1,97 @@
 'use strict';
-const {spawnSync}=require('node:child_process');
-const domain='local.antigravity.zh-launcher';
-const key='WorkspaceAppearance';
-const langKey='InterfaceLanguage';
-const quotaKey='QuotaEnabled';
-const fontKey='InterfaceFont';
-const widthKey='ReadingWidth';
-const sendKey='SendShortcut';
-const notifyKey='NotifyEnabled';
-const pickerKey='ModelPicker';
-const valid=mode=>['google','claude','codex'].includes(mode);
-const validLang=lang=>['zh','en'].includes(lang);
-const validQuota=v=>['on','off'].includes(v);
-const validFont=v=>['default','sans','serif','mono'].includes(v);
-const validWidth=v=>['default','focus','wide','full'].includes(v);
-const validSend=v=>['enter','cmd-enter'].includes(v);
-const validNotify=v=>['on','off'].includes(v);
-const validPicker=v=>['codex','native'].includes(v);
 
-const saved=spawnSync('/usr/bin/defaults',['read',domain,key],{encoding:'utf8',timeout:1200,stdio:['ignore','pipe','ignore']});
-let mode=(saved.stdout||'').trim();
-if(!valid(mode)) mode='google';
+const fs = require('node:fs');
+const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+const { spawnSync } = require('node:child_process');
+const { localRoot, isPrivate } = require('./platform-paths.cjs');
 
-const savedLang=spawnSync('/usr/bin/defaults',['read',domain,langKey],{encoding:'utf8',timeout:1200,stdio:['ignore','pipe','ignore']});
-let lang=(savedLang.stdout||'').trim();
-if(!validLang(lang)) lang='zh';
+const domain = 'local.antigravity.zh-launcher';
+const directory = path.join(localRoot, 'preferences');
 
-const savedQuota=spawnSync('/usr/bin/defaults',['read',domain,quotaKey],{encoding:'utf8',timeout:1200,stdio:['ignore','pipe','ignore']});
-let quota=(savedQuota.stdout||'').trim();
-if(!validQuota(quota)) quota='on';
-
-const savedFont=spawnSync('/usr/bin/defaults',['read',domain,fontKey],{encoding:'utf8',timeout:1200,stdio:['ignore','pipe','ignore']});
-let font=(savedFont.stdout||'').trim();
-if(!validFont(font)) font='default';
-
-const savedWidth=spawnSync('/usr/bin/defaults',['read',domain,widthKey],{encoding:'utf8',timeout:1200,stdio:['ignore','pipe','ignore']});
-let width=(savedWidth.stdout||'').trim();
-if(!validWidth(width)) width='default';
-
-const savedSend=spawnSync('/usr/bin/defaults',['read',domain,sendKey],{encoding:'utf8',timeout:1200,stdio:['ignore','pipe','ignore']});
-let sendShortcut=(savedSend.stdout||'').trim();
-if(!validSend(sendShortcut)) sendShortcut='enter';
-
-const savedNotify=spawnSync('/usr/bin/defaults',['read',domain,notifyKey],{encoding:'utf8',timeout:1200,stdio:['ignore','pipe','ignore']});
-let notify=(savedNotify.stdout||'').trim();
-if(!validNotify(notify)) notify='on';
-
-const savedPicker=spawnSync('/usr/bin/defaults',['read',domain,pickerKey],{encoding:'utf8',timeout:1200,stdio:['ignore','pipe','ignore']});
-let picker=(savedPicker.stdout||'').trim();
-if(!validPicker(picker)) picker='codex';
-
-function save(next) {
-  if(!valid(next)) return false;
-  if(next===mode) return true;
-  const result=spawnSync('/usr/bin/defaults',['write',domain,key,'-string',next],{timeout:1500,stdio:'ignore'});
-  if(result.status!==0) return false;
-  mode=next; return true;
+// Windows 每项偏好独立原子写入，同时更新不同设置也可保留两边的选择。
+function windowsDirectory(create) {
+  const root = fs.lstatSync(localRoot);
+  if (!root.isDirectory() || !isPrivate(root)) return false;
+  let stat = fs.lstatSync(directory, { throwIfNoEntry: false });
+  if (!stat && create) {
+    fs.mkdirSync(directory, { recursive: true });
+    stat = fs.lstatSync(directory);
+  }
+  return !!stat && stat.isDirectory() && isPrivate(stat);
 }
-function saveLang(next) {
-  if(!validLang(next)) return false;
-  if(next===lang) return true;
-  const result=spawnSync('/usr/bin/defaults',['write',domain,langKey,'-string',next],{timeout:1500,stdio:'ignore'});
-  if(result.status!==0) return false;
-  lang=next; return true;
+
+function read(key) {
+  if (process.platform !== 'win32') {
+    const result = spawnSync('/usr/bin/defaults', ['read', domain, key], {
+      encoding: 'utf8', timeout: 1200, stdio: ['ignore', 'pipe', 'ignore']
+    });
+    return (result.stdout || '').trim();
+  }
+  try {
+    if (!windowsDirectory(false)) return '';
+    const file = path.join(directory, key + '.txt');
+    const stat = fs.lstatSync(file);
+    if (stat.isFile() && isPrivate(stat) && stat.size <= 64) return fs.readFileSync(file, 'utf8').trim();
+  } catch {}
+  return '';
 }
-function saveQuota(next) {
-  if(!validQuota(next)) return false;
-  if(next===quota) return true;
-  const result=spawnSync('/usr/bin/defaults',['write',domain,quotaKey,'-string',next],{timeout:1500,stdio:'ignore'});
-  if(result.status!==0) return false;
-  quota=next; return true;
+
+function write(key, value) {
+  if (process.platform !== 'win32') {
+    return spawnSync('/usr/bin/defaults', ['write', domain, key, '-string', value], {
+      timeout: 1500, stdio: 'ignore'
+    }).status === 0;
+  }
+  let temporary;
+  try {
+    if (!windowsDirectory(true)) return false;
+    const file = path.join(directory, key + '.txt');
+    const stat = fs.lstatSync(file, { throwIfNoEntry: false });
+    if (stat && (!stat.isFile() || !isPrivate(stat))) return false;
+    temporary = path.join(directory, '.pref-' + randomUUID());
+    fs.writeFileSync(temporary, value + '\n', { flag: 'wx', mode: 0o600 });
+    fs.renameSync(temporary, file);
+    return true;
+  } catch {
+    if (temporary) { try { fs.unlinkSync(temporary); } catch {} }
+    return false;
+  }
 }
-function saveFont(next) {
-  if(!validFont(next)) return false;
-  if(next===font) return true;
-  const result=spawnSync('/usr/bin/defaults',['write',domain,fontKey,'-string',next],{timeout:1500,stdio:'ignore'});
-  if(result.status!==0) return false;
-  font=next; return true;
+
+function setting(key, fallback, choices) {
+  const valid = value => choices.includes(value);
+  const saved = read(key);
+  let current = valid(saved) ? saved : fallback;
+  return {
+    valid,
+    get: () => current,
+    save(value) {
+      if (!valid(value)) return false;
+      if (value === current) return true;
+      if (!write(key, value)) return false;
+      current = value;
+      return true;
+    }
+  };
 }
-function saveWidth(next) {
-  if(!validWidth(next)) return false;
-  if(next===width) return true;
-  const result=spawnSync('/usr/bin/defaults',['write',domain,widthKey,'-string',next],{timeout:1500,stdio:'ignore'});
-  if(result.status!==0) return false;
-  width=next; return true;
-}
-function saveSend(next) {
-  if(!validSend(next)) return false;
-  if(next===sendShortcut) return true;
-  const result=spawnSync('/usr/bin/defaults',['write',domain,sendKey,'-string',next],{timeout:1500,stdio:'ignore'});
-  if(result.status!==0) return false;
-  sendShortcut=next; return true;
-}
-function saveNotify(next) {
-  if(!validNotify(next)) return false;
-  if(next===notify) return true;
-  const result=spawnSync('/usr/bin/defaults',['write',domain,notifyKey,'-string',next],{timeout:1500,stdio:'ignore'});
-  if(result.status!==0) return false;
-  notify=next; return true;
-}
-function savePicker(next) {
-  if(!validPicker(next)) return false;
-  if(next===picker) return true;
-  const result=spawnSync('/usr/bin/defaults',['write',domain,pickerKey,'-string',next],{timeout:1500,stdio:'ignore'});
-  if(result.status!==0) return false;
-  picker=next; return true;
-}
-module.exports={
-  get:()=>mode,save,
-  getLang:()=>lang,saveLang,
-  getQuota:()=>quota,saveQuota,
-  getFont:()=>font,saveFont,validFont,
-  getWidth:()=>width,saveWidth,validWidth,
-  getSend:()=>sendShortcut,saveSend,validSend,
-  getNotify:()=>notify,saveNotify,validNotify,
-  getPicker:()=>picker,savePicker,validPicker
+
+const theme = setting('WorkspaceAppearance', 'google', ['google', 'claude', 'codex']);
+const language = setting('InterfaceLanguage', 'zh', ['zh', 'en']);
+const quota = setting('QuotaEnabled', 'on', ['on', 'off']);
+const font = setting('InterfaceFont', 'default', ['default', 'sans', 'serif', 'mono']);
+const width = setting('ReadingWidth', 'default', ['default', 'focus', 'wide', 'full']);
+const send = setting('SendShortcut', 'enter', ['enter', 'cmd-enter']);
+const notify = setting('NotifyEnabled', 'on', ['on', 'off']);
+const picker = setting('ModelPicker', 'codex', ['codex', 'native']);
+
+module.exports = {
+  get: theme.get, save: theme.save,
+  getLang: language.get, saveLang: language.save,
+  getQuota: quota.get, saveQuota: quota.save,
+  getFont: font.get, saveFont: font.save, validFont: font.valid,
+  getWidth: width.get, saveWidth: width.save, validWidth: width.valid,
+  getSend: send.get, saveSend: send.save, validSend: send.valid,
+  getNotify: notify.get, saveNotify: notify.save, validNotify: notify.valid,
+  getPicker: picker.get, savePicker: picker.save, validPicker: picker.valid
 };

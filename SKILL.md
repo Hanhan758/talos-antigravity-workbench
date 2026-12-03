@@ -1,11 +1,18 @@
 ---
 name: talos-antigravity-workbench
-description: 在 macOS 上无侵入安装、更新或卸载 TALOS Antigravity 桌面工作台轻量启动器（简体中文/英文实时切换、Google/Claude/Codex 三套主题与布局、三环额度统计、新对话自动命名）。
+description: 在 macOS 或 Windows 上无侵入安装、更新或卸载 TALOS Antigravity 桌面工作台轻量启动器（简体中文/英文实时切换、Google/Claude/Codex 三套主题与布局、三环额度统计、新对话自动命名）。
 ---
 
 # TALOS Antigravity 桌面工作台安装指南（Agent Skill）
 
-当用户希望在自己的 macOS 上安装、更新或卸载本仓库提供的 Antigravity 桌面工作台增强启动器时，按以下步骤执行：
+## Windows
+
+Windows 10/11 64 位需要已安装的 Antigravity App 与 Node.js 22.13+。先在仓库根目录执行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows.ps1 Install -DryRun`，预检成功后去掉 `-DryRun` 安装或更新。自定义安装位置可追加 `-AppPath` 与完整的 Antigravity.exe 路径。
+
+提醒用户完全退出原版，然后从开始菜单打开 **TALOS Antigravity Workbench**，在设置中验证主题与语言。Windows 的额度通过官方「设置 → 模型」查看。需要卸载时将子命令换为 `Uninstall`。支持的官方版本和验证方式见 [README](README.md)。
+
+## macOS
+
 
 ## 1. 环境预检
 

@@ -6,6 +6,14 @@
       typeof window.electronNative?.setTitleBarOverlay !== 'function') return false;
   if (window.__agQuotaSummary) return true;
 
+  if (!__AG_CLI_QUOTA_AVAILABLE__) {
+    Object.defineProperty(window, '__agQuotaSummary', {value: Object.freeze({
+      get: () => ({status: 'native-settings', items: []}),
+      takeRequest: () => null
+    })});
+    return true;
+  }
+
   const blank = () => ({items:[], status:'idle', seenAt:0, expiresAt:0});
   let snapshot = blank();
   let refreshRequest = null;

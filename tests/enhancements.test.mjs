@@ -60,8 +60,19 @@ test('user-overrides loads valid i18n overrides and custom.css while rejecting s
     const targetFile = path.join(tmp, 'real.css');
     fs.writeFileSync(targetFile, 'body {}');
     fs.unlinkSync(path.join(userDir, 'custom.css'));
-    fs.symlinkSync(targetFile, path.join(userDir, 'custom.css'));
-    assert.equal(loadCustomCss(userDir), '');
+    try {
+      fs.symlinkSync(targetFile, path.join(userDir, 'custom.css'));
+      assert.equal(loadCustomCss(userDir), '');
+    } catch (error) {
+      if (process.platform !== 'win32' || error.code !== 'EPERM') throw error;
+      // 普通 Windows 账户可创建目录 junction，读取器同样必须拒绝沿链接读取外部 CSS。
+      const targetDir = path.join(tmp, 'external');
+      const junction = path.join(tmp, 'linked-user');
+      fs.mkdirSync(targetDir);
+      fs.writeFileSync(path.join(targetDir, 'custom.css'), 'body {}');
+      fs.symlinkSync(targetDir, junction, 'junction');
+      assert.equal(loadCustomCss(junction), '');
+    }
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -250,6 +261,75 @@ test('notify triggers background completion, waiting, and error notifications wi
   notifier.observe('s1', { state: 'error' }, { pageVisible: true, nowMs: 96000 });
   assert.equal(sent.length, 3);
   assert.equal(sent[2].kind, 'error');
+});
+
+test('native notifications carry Unicode text separately from the platform command', () => {
+  const { sendNotification } = require(path.join(srcDir, 'notify.cjs'));
+  const event = { title: '已完成 "项目 A"', message: "工作台 (测试) — '第一步' $variable" };
+  let call;
+  const run = (file, args, options) => { call = { file, args, options }; };
+  assert.ok(sendNotification(event, { platform: 'win32', run }));
+  assert.equal(path.win32.basename(call.file), 'powershell.exe');
+  assert.equal(call.options.env.TALOS_AGW_NOTIFY_TITLE, event.title);
+  assert.equal(call.options.env.TALOS_AGW_NOTIFY_MESSAGE, event.message);
+  assert.ok(call.args.includes('-NonInteractive'));
+  assert.ok(call.args.every(arg => !arg.includes(event.title) && !arg.includes(event.message)));
+  assert.ok(sendNotification(event, { platform: 'darwin', run }));
+  assert.equal(call.file, '/usr/bin/osascript');
+  assert.deepEqual(call.args.slice(-3), [event.title, event.message, 'Glass']);
+  assert.equal(sendNotification({ message: '' }, { platform: 'win32', run }), false);
+});
+
+test('workbench shortcuts match the host platform and leave IME composition alone', () => {
+  const script = fs.readFileSync(path.join(srcDir, 'workbench-extras.js'), 'utf8');
+  for (const [platform, primary, alternate, shortcut] of [
+    ['Win32', 'ctrlKey', 'metaKey', 'Ctrl+Shift+/'],
+    ['MacIntel', 'metaKey', 'ctrlKey', 'Cmd+Shift+/']
+  ]) {
+    let keydown;
+    let sends = 0;
+    let lineBreaks = 0;
+    const mounted = new Map();
+    const element = () => ({
+      dataset: {}, append() {}, setAttribute() {}, addEventListener() {}, replaceChildren() {}, focus() {}
+    });
+    const document = {
+      head: element(), body: { append: el => mounted.set(el.id, el) }, createElement: element,
+      querySelectorAll: () => [],
+      querySelector: selector => selector.startsWith('button[data-testid="send-button"]') ? { click: () => sends++ } : null,
+      execCommand: command => { if (command === 'insertLineBreak') lineBreaks++; },
+      addEventListener(type, handler) { if (type === 'keydown') keydown = handler; }
+    };
+    const window = { electronNative: { getZoomLevel() {}, setTitleBarOverlay() {} } };
+    window.top = window;
+    vm.runInNewContext(script, {
+      window, document, location: new URL('https://127.0.0.1:5050/'), navigator: { platform },
+      MutationObserver: class { observe() {} }, __AG_INITIAL_SNIPPETS__: [], __AG_INITIAL_SEND_SHORTCUT__: 'cmd-enter'
+    });
+    const press = event => {
+      let consumed = false;
+      keydown({
+        key: 'Enter', target: { closest: () => ({}) }, preventDefault() { consumed = true; },
+        stopImmediatePropagation() {}, stopPropagation() {}, ...event
+      });
+      return consumed;
+    };
+    assert.equal(press({ [alternate]: true }), false);
+    assert.equal(press({ [primary]: true, isComposing: true }), false);
+    assert.equal(press({ [primary]: true }), true);
+    assert.equal(sends, 1);
+    assert.equal(press({}), true);
+    assert.equal(lineBreaks, 1);
+    assert.ok(mounted.get('ag-snippet-btn').title.includes(shortcut));
+    const drawer = mounted.get('ag-snippet-drawer');
+    const snippetKeys = { key: '?', code: 'Slash', shiftKey: true };
+    assert.equal(press({ ...snippetKeys, [alternate]: true }), false);
+    assert.ok(drawer.hidden);
+    assert.equal(press({ ...snippetKeys, [primary]: true }), true);
+    assert.equal(drawer.hidden, false);
+    window.__agWorkbenchExtras.setSendShortcut('enter');
+    assert.equal(press({}), false);
+  }
 });
 
 test('loadSnippets returns defaults or valid user snippets and new preferences validate correctly', () => {
