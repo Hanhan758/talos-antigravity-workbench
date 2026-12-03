@@ -27,11 +27,12 @@ jobs:
       CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: "-C target-feature=+crt-static"
       CARGO_TARGET_AARCH64_PC_WINDOWS_MSVC_RUSTFLAGS: "-C target-feature=+crt-static"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '22.13.0'
-      - uses: actions/setup-python@v5
+          package-manager-cache: false
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }}
@@ -107,7 +108,7 @@ jobs:
           touch "$RUNNER_TEMP/desktop-start"
           /usr/bin/open "$wrapper"
           "$python" scripts/check-native-smoke.py "$HOME/Library/Caches/antigravity-local-zh/status.json" --after "$RUNNER_TEMP/desktop-start"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: TALOS-Antigravity-Workbench-${{ matrix.target }}
           path: dist/*.zip
