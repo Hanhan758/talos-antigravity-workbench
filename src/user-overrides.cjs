@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { isOwned } = require('./platform-paths.cjs');
 
 const MAX_OVERRIDE_JSON_BYTES = 512 * 1024;
 const MAX_CUSTOM_CSS_BYTES = 256 * 1024;
@@ -13,12 +14,10 @@ function defaultUserDir(runtimeDir = __dirname) {
 function readSafeUserFile(filePath, maxBytes) {
   try {
     const dirStat = fs.lstatSync(path.dirname(filePath), { throwIfNoEntry: false });
-    if (!dirStat || !dirStat.isDirectory() || dirStat.isSymbolicLink()) return null;
-    if (typeof process.getuid === 'function' && dirStat.uid !== process.getuid()) return null;
+    if (!dirStat || !dirStat.isDirectory() || !isOwned(dirStat)) return null;
 
     const st = fs.lstatSync(filePath, { throwIfNoEntry: false });
-    if (!st || !st.isFile() || st.isSymbolicLink()) return null;
-    if (typeof process.getuid === 'function' && st.uid !== process.getuid()) return null;
+    if (!st || !st.isFile() || !isOwned(st)) return null;
     if (st.size <= 0 || st.size > maxBytes) return null;
 
     return fs.readFileSync(filePath, 'utf8');

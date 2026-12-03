@@ -1,9 +1,8 @@
 'use strict';
-const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const fs=require('node:fs'),path=require('node:path');
+const {displayDir:dir,nativeStorage:native,isPrivate}=require('./platform-paths.cjs');
 const {randomUUID}=require('node:crypto');
-const dir=path.join(os.homedir(),'Library','Application Support','Antigravity 中文启动器');
 const file=path.join(dir,'display-profile.json');
-const native=path.join(os.homedir(),'Library','Application Support','Antigravity','app_storage.json');
 const email=/^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/;
 let cached=null,hint='',checked=0,disabled=false,nativeStamp='';
 function valid(p) {
@@ -14,8 +13,8 @@ function valid(p) {
   else if(p.photo.length<=1600){try{const u=new URL(p.photo);if(u.protocol==='https:'&&/(^|\.)googleusercontent\.com$/i.test(u.hostname)&&!u.username&&!u.password&&!u.hash&&!u.search)pic=u.href;}catch{}}
   return {name:p.name.trim(),email:p.email.trim(),photo:pic};
 }
-function safeDir(){const d=fs.lstatSync(dir);return d.isDirectory()&&d.uid===process.getuid()&&(d.mode&0o077)===0;}
-try{const st=fs.lstatSync(file);if(safeDir()&&st.isFile()&&st.uid===process.getuid()&&!(st.mode&0o077)&&st.size<50000)cached=valid(JSON.parse(fs.readFileSync(file,'utf8')));}catch{}
+function safeDir(){const d=fs.lstatSync(dir);return d.isDirectory()&&isPrivate(d);}
+try{const st=fs.lstatSync(file);if(safeDir()&&st.isFile()&&isPrivate(st)&&st.size<50000)cached=valid(JSON.parse(fs.readFileSync(file,'utf8')));}catch{}
 function context(){
   if(Date.now()-checked>5000){
     checked=Date.now();let addr=hint;

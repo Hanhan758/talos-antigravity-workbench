@@ -249,8 +249,9 @@
   statusDot.setAttribute('aria-hidden', 'true');
   button.append(statusDot);
   const miniContext = miniDial('capacity','上下文','占用','#4285f4','Context','Used','Ctx');
-  const miniFive = miniDial('five','5小时','剩余','#34a853','5h','Left','5h');
-  const miniWeek = miniDial('week','每周','剩余','#fbbc04','Week','Left','Wk');
+  const nativeQuota = window.__agQuotaSummary?.get().status === 'native-settings';
+  const miniFive = nativeQuota ? null : miniDial('five','5小时','剩余','#34a853','5h','Left','5h');
+  const miniWeek = nativeQuota ? null : miniDial('week','每周','剩余','#fbbc04','Week','Left','Wk');
   const card = node('section');
   card.id = 'ag-local-context-card';
   card.tabIndex = -1;
@@ -359,7 +360,7 @@
     return minutes+'分钟后重置';
   }
   async function requestQuota(force=false) {
-    if (requestPending || quotaStatus === 'disabled') return;
+    if (nativeQuota || requestPending || quotaStatus === 'disabled') return;
     requestPending = true;
     requestFailed = false;
     try {
@@ -527,15 +528,15 @@
     const five = quotaFor('five'), week = quotaFor('week');
     const description = [
       miniContext(used,'',color === 'var(--ag-fill)' ? '#4285f4' : color,isEn),
-      miniFive(five.value,group,'#34a853',isEn),miniWeek(week.value,group,'#fbbc04',isEn)
-    ].join(isEn ? ', ' : '，');
+      miniFive?.(five.value,group,'#34a853',isEn),miniWeek?.(week.value,group,'#fbbc04',isEn)
+    ].filter(Boolean).join(isEn ? ', ' : '，');
     if (button.getAttribute('aria-description') !== description) button.setAttribute('aria-description',description);
     const ovText = isEn ? 'Overview' : '概览', brText = isEn ? 'Breakdown' : '明细', qtText = isEn ? 'Quota' : '额度', htText = isEn ? 'Health' : '自检';
     if (overview.textContent !== ovText) overview.textContent = ovText;
     if (breakdown.textContent !== brText) breakdown.textContent = brText;
     if (quotaTab.textContent !== qtText) quotaTab.textContent = qtText;
     if (healthTab.textContent !== htText) healthTab.textContent = htText;
-    const wantTitle = isEn ? 'Usage & CLI Quota' : '用量与额度';
+    const wantTitle = isEn ? (nativeQuota ? 'Usage' : 'Usage & CLI Quota') : '用量与额度';
     if (headerTitle.textContent !== wantTitle) headerTitle.textContent = wantTitle;
     if (!open) return;
     overview.setAttribute('aria-pressed',String(activeTab==='overview'));
@@ -553,7 +554,7 @@
         [isEn?'Appearance & Theme':'外观与主题', appSnap ? 'ok' : 'err', appSnap ? `${appSnap.mode} / ${appSnap.font}` : 'not mounted'],
         [isEn?'Model Selector':'模型选择器锚点', findModel() ? 'ok' : 'warn', findModel() ? 'connected' : 'hidden'],
         [isEn?'Session SQLite':'会话指标读取', !activeId ? 'warn' : data?.state === 'ready' ? 'ok' : 'warn', !activeId ? (isEn?'no active chat':'未打开对话') : (data?.state || 'loading')],
-        [isEn?'CLI Quota':'CLI 额度服务', quotaStatus === 'disabled' ? 'warn' : (groupRows.length ? 'ok' : 'warn'), quotaStatus],
+        [isEn?'Model Quota':'模型额度', nativeQuota || groupRows.length ? 'ok' : 'warn', nativeQuota ? (isEn?'Settings → Models':'设置 → 模型') : quotaStatus],
         [isEn?'Auto Naming':'新对话自动命名', window.__agNewChatNames ? 'ok' : 'err', window.__agNewChatNames ? 'active' : 'missing'],
         [isEn?'Outline & Snippets':'目录与片段抽屉', extras ? 'ok' : 'err', extras ? `${extras.outlineTurns} turns · ${extras.snippetsCount} snippets` : 'missing']
       ];
@@ -591,6 +592,10 @@
     const focusPicker = document.activeElement?.classList.contains('ag-select');
     const focusSync = document.activeElement?.classList.contains('ag-sync');
     details.replaceChildren();
+    if (activeTab==='quota' && nativeQuota) {
+      details.append(styled('p','ag-empty',isEn ? 'Open Antigravity Settings → Models to view your remaining quota.' : '打开 Antigravity 设置 → 模型，即可查看当前账号的剩余额度。'));
+      return;
+    }
     function quotaPalette(period, value) {
       if (num(value) && value <= 10) return ['#ef4444', '#f87171'];
       if (num(value) && value <= 25) return ['#f59e0b', '#fbbf24'];

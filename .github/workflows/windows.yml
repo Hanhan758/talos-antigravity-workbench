@@ -1,0 +1,47 @@
+name: Windows compatibility
+on: [pull_request, workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.13.0'
+      - run: npm test
+      - name: Exercise the released x64 desktop app on a fresh runner
+        if: github.event_name == 'workflow_dispatch'
+        shell: powershell
+        run: |
+          $url = 'https://storage.googleapis.com/antigravity-public/antigravity-hub/2.37.0-6712985268387840/windows-x64/Antigravity-x64.exe'
+          $installer = Join-Path $env:RUNNER_TEMP 'google-antigravity.exe'
+          curl.exe --fail --location --silent --show-error --output $installer $url
+          if ($LASTEXITCODE -or (Get-FileHash $installer).Hash -ine '0c39c2d75357323b744a3a1d3776c25155875bd591f81918d47f7d7f644ba849') { throw 'Unexpected Google installer' }
+          if ((Get-AuthenticodeSignature $installer).Status -ne 'Valid') { throw 'Invalid installer signature' }
+          $payload = Join-Path $env:RUNNER_TEMP 'payload'
+          $appDir = Join-Path $env:RUNNER_TEMP 'official desktop'
+          7z e $installer "-o$payload" -r app-64.7z -y | Out-Null
+          if ($LASTEXITCODE) { throw 'Could not extract app package' }
+          7z x (Join-Path $payload 'app-64.7z') "-o$appDir" -y | Out-Null
+          if ($LASTEXITCODE) { throw 'Could not extract desktop app' }
+          & .\scripts\windows.ps1 Install -AppPath (Join-Path $appDir 'Antigravity.exe')
+          $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'TALOS Antigravity Workbench.lnk'
+          Start-Process -FilePath $link
+          $status = Join-Path $env:LOCALAPPDATA 'talos-antigravity-workbench\cache\status.json'
+          $lastPhase = 'no status file'
+          $until = (Get-Date).AddSeconds(90)
+          do {
+            Start-Sleep -Seconds 1
+            if (Test-Path $status) {
+              $state = Get-Content -Raw -Encoding UTF8 $status | ConvertFrom-Json
+              $lastPhase = "$($state.phase), local pages: $($state.pages)"
+              if ($state.phase -in @('checking','localized') -and $state.pages -gt 0) {
+                Write-Output "Connected to the official desktop window ($($state.phase))."
+                return
+              }
+            }
+          } while ((Get-Date) -lt $until)
+          throw "The packaged shortcut did not reach a local desktop window in time ($lastPhase)"

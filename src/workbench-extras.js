@@ -15,6 +15,9 @@
     return el;
   };
   const isEn = () => window.__agLocalZhControl?.getLang?.() === 'en';
+  const isWindows = /^Win/i.test(navigator.userAgentData?.platform || navigator.platform);
+  const snippetShortcut = (isWindows ? 'Ctrl' : 'Cmd') + '+Shift+/';
+  const snippetTitle = () => (isEn() ? 'Prompt Snippets' : 'Prompt 片段抽屉') + ' (' + snippetShortcut + ')';
 
   const style = node('style');
   style.id = 'ag-workbench-extras-style';
@@ -119,14 +122,15 @@
     }
   }
 
-  // 2. 本地 Prompt 片段抽屉（Cmd+Shift+/ 或按钮呼出）
+  // 2. 本地 Prompt 片段抽屉
   let snippets = Array.isArray(initialSnippets) ? initialSnippets : [];
-  const snBtn = node('button', '', '⌘/');
+  const snBtn = node('button', '', isWindows ? '/' : '⌘/');
   snBtn.id = 'ag-snippet-btn';
   snBtn.type = 'button';
   snBtn.dataset.awOwned = '';
   snBtn.setAttribute('aria-expanded', 'false');
-  snBtn.title = 'Prompt 片段抽屉 (Cmd+Shift+/)';
+  snBtn.title = snippetTitle();
+  snBtn.setAttribute('aria-keyshortcuts', (isWindows ? 'Control' : 'Meta') + '+Shift+/');
   document.body.append(snBtn);
 
   const drawer = node('section');
@@ -163,7 +167,7 @@
     const en = isEn();
     snTitle.textContent = en ? 'Prompt Snippets' : 'Prompt 片段';
     snSearch.placeholder = en ? 'Filter snippets…' : '搜索片段…';
-    snBtn.title = en ? 'Prompt Snippets (Cmd+Shift+/)' : 'Prompt 片段抽屉 (Cmd+Shift+/)';
+    snBtn.title = snippetTitle();
     const q = clean(snSearch.value).toLowerCase();
     const filtered = snippets.filter(s => !q || s.title.toLowerCase().includes(q) || s.text.toLowerCase().includes(q));
     snList.replaceChildren();
@@ -208,23 +212,25 @@
     if (!drawer.hidden && !drawer.contains(e.target) && !snBtn.contains(e.target)) toggleDrawer(false);
   }, true);
 
-  // 3. 防误发快捷键拦截（Cmd+Enter 发送 / Enter 换行）与全局 Cmd+Shift+/ 呼出片段
+  // 3. 使用系统惯用的修饰键，保留已有的 cmd-enter 偏好值。
   let sendMode = initialSendShortcut === 'cmd-enter' ? 'cmd-enter' : 'enter';
   document.addEventListener('keydown', e => {
-    if (e.metaKey && e.shiftKey && (e.key === '/' || e.key === '?')) {
+    if (e.isComposing || e.keyCode === 229) return;
+    const primary = isWindows ? e.ctrlKey && !e.metaKey : e.metaKey && !e.ctrlKey;
+    if (primary && !e.altKey && e.shiftKey && (e.code === 'Slash' || e.key === '/' || e.key === '?')) {
       e.preventDefault();
       e.stopPropagation();
       toggleDrawer();
       return;
     }
-    if (sendMode !== 'cmd-enter' || e.isComposing) return;
+    if (sendMode !== 'cmd-enter') return;
     const editor = e.target?.closest?.('[id="antigravity.agentSidePanelInputBox"] [data-lexical-editor="true"]');
     if (!editor || e.key !== 'Enter') return;
     if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
       e.preventDefault();
       e.stopImmediatePropagation();
       try { document.execCommand('insertLineBreak'); } catch {}
-    } else if (e.metaKey && !e.shiftKey && !e.altKey) {
+    } else if (primary && !e.shiftKey && !e.altKey) {
       e.preventDefault();
       e.stopImmediatePropagation();
       const sendBtn = document.querySelector('button[data-testid="send-button"]:not(:disabled), button.agy-send-button:not(:disabled)');
