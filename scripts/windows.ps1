@@ -10,6 +10,9 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 if ([Environment]::OSVersion.Platform -ne 'Win32NT') { throw '此入口需要 Windows 10 或 11。' }
 
+# 从 PowerShell 7 或 npm 启动时，PSModulePath 可能先列出其他版本的安全模块。
+Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Security\Microsoft.PowerShell.Security.psd1') -ErrorAction Stop
+
 $product = 'talos-antigravity-workbench'
 $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User
 $local = [Environment]::GetFolderPath('LocalApplicationData')
