@@ -3,6 +3,13 @@
 > 由 **TALOS System** 维护的非官方、无侵入 **Google Antigravity 桌面端**增强启动器，适用于 macOS 和 Windows。
 > macOS 和 Windows 使用同一个 Rust 运行时。按系统和处理器选择预编译 ZIP，解压后安装，即可沿用官方应用里的账号和对话。
 
+## Rust 版安装包下载（v1.0.0）
+
+| 系统 | ARM64 | x64 |
+| --- | --- | --- |
+| macOS | [下载 Apple 芯片版（M 系列）](https://github.com/Hanhan758/talos-antigravity-workbench/releases/download/v1.0.0/TALOS-Antigravity-Workbench-macOS-Apple-Silicon.zip) | [下载 Intel Mac 版](https://github.com/Hanhan758/talos-antigravity-workbench/releases/download/v1.0.0/TALOS-Antigravity-Workbench-macOS-Intel.zip) |
+| Windows | [下载 Windows ARM64 版](https://github.com/Hanhan758/talos-antigravity-workbench/releases/download/v1.0.0/TALOS-Antigravity-Workbench-Windows-ARM64.zip) | [下载 Windows x64 版（Intel / AMD）](https://github.com/Hanhan758/talos-antigravity-workbench/releases/download/v1.0.0/TALOS-Antigravity-Workbench-Windows-x64.zip) |
+
 ---
 
 ## 核心特性
