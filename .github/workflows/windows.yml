@@ -1,47 +1,111 @@
-name: Windows compatibility
+name: Native workbench
 on: [pull_request, workflow_dispatch]
 permissions:
   contents: read
 
 jobs:
   test:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            target: x86_64-pc-windows-msvc
+            binary: talos-agw.exe
+          - runner: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            binary: talos-agw.exe
+          - runner: macos-15
+            target: aarch64-apple-darwin
+            binary: talos-agw
+          - runner: macos-15
+            target: x86_64-apple-darwin
+            binary: talos-agw
+    runs-on: ${{ matrix.runner }}
+    env:
+      RUSTUP_TOOLCHAIN: stable
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22.13.0'
-      - run: npm test
-      - name: Exercise the released x64 desktop app on a fresh runner
-        if: github.event_name == 'workflow_dispatch'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }}
+      - if: matrix.target == 'x86_64-apple-darwin'
+        run: cargo +stable test --no-run --locked --manifest-path native/Cargo.toml --target ${{ matrix.target }}
+      - if: matrix.target != 'x86_64-apple-darwin'
+        run: cargo +stable test --locked --manifest-path native/Cargo.toml --target ${{ matrix.target }}
+      - run: cargo +stable build --locked --release --manifest-path native/Cargo.toml --target ${{ matrix.target }}
+      - if: matrix.target != 'x86_64-apple-darwin'
+        run: npm test
+      - name: Package native installer
+        run: python scripts/package-native.py --target ${{ matrix.target }} --binary native/target/${{ matrix.target }}/release/${{ matrix.binary }} --output "dist/TALOS-Antigravity-Workbench-${{ matrix.target }}.zip"
+      - name: Launch the packaged Windows workbench with the official desktop app
+        if: github.event_name == 'workflow_dispatch' && runner.os == 'Windows'
         shell: powershell
         run: |
-          $url = 'https://storage.googleapis.com/antigravity-public/antigravity-hub/2.37.0-6712985268387840/windows-x64/Antigravity-x64.exe'
+          if ('${{ matrix.target }}' -eq 'x86_64-pc-windows-msvc') {
+            $asset = 'windows-x64/Antigravity-x64.exe'
+            $expected = '0c39c2d75357323b744a3a1d3776c25155875bd591f81918d47f7d7f644ba849'
+          } else {
+            $asset = 'windows-arm/Antigravity-arm64.exe'
+            $expected = '506b3185b26f133228ed9dff6711af73d118881682410ce41b73aa9fdf3e045f'
+          }
+          $url = "https://storage.googleapis.com/antigravity-public/antigravity-hub/2.37.0-6712985268387840/$asset"
           $installer = Join-Path $env:RUNNER_TEMP 'google-antigravity.exe'
-          curl.exe --fail --location --silent --show-error --output $installer $url
-          if ($LASTEXITCODE -or (Get-FileHash $installer).Hash -ine '0c39c2d75357323b744a3a1d3776c25155875bd591f81918d47f7d7f644ba849') { throw 'Unexpected Google installer' }
-          if ((Get-AuthenticodeSignature $installer).Status -ne 'Valid') { throw 'Invalid installer signature' }
+          curl.exe --fail --location --retry 3 --silent --show-error --output $installer $url
+          if ($LASTEXITCODE -or (Get-FileHash $installer).Hash -ine $expected) { throw 'Unexpected Google installer' }
+          $signature = Get-AuthenticodeSignature $installer
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.GetNameInfo('SimpleName',$false) -cne 'Google LLC') { throw 'Invalid installer signature' }
           $payload = Join-Path $env:RUNNER_TEMP 'payload'
           $appDir = Join-Path $env:RUNNER_TEMP 'official desktop'
-          7z e $installer "-o$payload" -r app-64.7z -y | Out-Null
+          7z e $installer "-o$payload" -r 'app-*.7z' -y | Out-Null
           if ($LASTEXITCODE) { throw 'Could not extract app package' }
-          7z x (Join-Path $payload 'app-64.7z') "-o$appDir" -y | Out-Null
+          $packages = @(Get-ChildItem -LiteralPath $payload -Filter 'app-*.7z' -File)
+          if ($packages.Count -ne 1) { throw "Expected one desktop package, found $($packages.Count)" }
+          7z x $packages[0].FullName "-o$appDir" -y | Out-Null
           if ($LASTEXITCODE) { throw 'Could not extract desktop app' }
-          & .\scripts\windows.ps1 Install -AppPath (Join-Path $appDir 'Antigravity.exe')
+          $kit = Join-Path $env:RUNNER_TEMP 'TALOS 工作台'
+          Expand-Archive -LiteralPath 'dist/TALOS-Antigravity-Workbench-${{ matrix.target }}.zip' -DestinationPath $kit
+          $python = (Get-Command python -CommandType Application | Select-Object -First 1).Source
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
+          if (Get-Command node.exe -ErrorAction SilentlyContinue) { throw 'Node must be absent from the installation PATH' }
+          & (Join-Path $kit 'scripts\windows.ps1') Install -AppPath (Join-Path $appDir 'Antigravity.exe')
           $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'TALOS Antigravity Workbench.lnk'
+          $started = Join-Path $env:RUNNER_TEMP 'desktop-start'
+          [IO.File]::WriteAllText($started,'')
           Start-Process -FilePath $link
-          $status = Join-Path $env:LOCALAPPDATA 'talos-antigravity-workbench\cache\status.json'
-          $lastPhase = 'no status file'
-          $until = (Get-Date).AddSeconds(90)
-          do {
-            Start-Sleep -Seconds 1
-            if (Test-Path $status) {
-              $state = Get-Content -Raw -Encoding UTF8 $status | ConvertFrom-Json
-              $lastPhase = "$($state.phase), local pages: $($state.pages)"
-              if ($state.phase -in @('checking','localized') -and $state.pages -gt 0) {
-                Write-Output "Connected to the official desktop window ($($state.phase))."
-                return
-              }
-            }
-          } while ((Get-Date) -lt $until)
-          throw "The packaged shortcut did not reach a local desktop window in time ($lastPhase)"
+          & $python scripts/check-native-smoke.py (Join-Path $env:LOCALAPPDATA 'talos-antigravity-workbench\cache\status.json') --after $started
+          if ($LASTEXITCODE) { throw 'Windows desktop smoke test failed' }
+      - name: Launch the packaged macOS workbench with the official desktop app
+        if: github.event_name == 'workflow_dispatch' && matrix.target == 'aarch64-apple-darwin'
+        shell: bash
+        run: |
+          set -euo pipefail
+          url='https://storage.googleapis.com/antigravity-public/antigravity-hub/2.37.0-6712985268387840/darwin-arm/Antigravity.dmg'
+          dmg="$RUNNER_TEMP/Antigravity.dmg"
+          mount="$RUNNER_TEMP/official-volume"
+          app="$RUNNER_TEMP/official desktop/Antigravity.app"
+          kit="$RUNNER_TEMP/TALOS 工作台"
+          wrapper="$RUNNER_TEMP/installed/TALOS Workbench.app"
+          runtime="$RUNNER_TEMP/installed/support/runtime"
+          curl --fail --location --retry 3 --silent --show-error --output "$dmg" "$url"
+          mkdir -p "$mount" "$(dirname "$app")" "$kit"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$dmg"
+          trap 'hdiutil detach "$mount" >/dev/null || true' EXIT
+          ditto "$mount/Antigravity.app" "$app"
+          ditto -x -k 'dist/TALOS-Antigravity-Workbench-aarch64-apple-darwin.zip' "$kit"
+          python="$(command -v python)"
+          export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+          if command -v node; then echo "Node must be absent from the installation PATH" >&2; exit 1; fi
+          bash "$kit/scripts/install.sh" --app "$app" --dest "$wrapper" --runtime "$runtime"
+          /usr/bin/codesign --verify --deep --strict "$wrapper"
+          touch "$RUNNER_TEMP/desktop-start"
+          /usr/bin/open "$wrapper"
+          "$python" scripts/check-native-smoke.py "$HOME/Library/Caches/antigravity-local-zh/status.json" --after "$RUNNER_TEMP/desktop-start"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TALOS-Antigravity-Workbench-${{ matrix.target }}
+          path: dist/*.zip

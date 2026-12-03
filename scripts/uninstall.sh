@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/macos-paths.sh"
 
 DEST_APP="$HOME/Applications/Antigravity 中文.app"
 RUNTIME_ROOT="$HOME/Library/Application Support/talos-antigravity-workbench"
@@ -49,22 +50,6 @@ strip_trailing_slash() {
   local p="$1"
   while [[ "$p" != "/" && "$p" == */ ]]; do p="${p%/}"; done
   printf '%s' "$p"
-}
-
-normalize_path() {
-  local raw="$1"
-  if command -v python3 >/dev/null 2>&1; then
-    python3 -c 'import os,sys; p=os.path.abspath(sys.argv[1]); print(os.path.realpath(p) if os.path.exists(p) else os.path.normpath(p))' "$raw"
-  elif command -v node >/dev/null 2>&1; then
-    node -e 'const fs=require("node:fs"),p=require("node:path");const abs=p.resolve(process.argv[1]);try{console.log(fs.realpathSync(abs));}catch{console.log(abs);}' "$raw"
-  else
-    strip_trailing_slash "$raw"
-  fi
-}
-
-is_managed_manifest() {
-  local mf="$1"
-  [[ -f "$mf" && ! -L "$mf" ]] && grep -q '"managed_by"[[:space:]]*:[[:space:]]*"talos-antigravity-workbench"' "$mf"
 }
 
 RAW_DEST="$(strip_trailing_slash "$DEST_APP")"

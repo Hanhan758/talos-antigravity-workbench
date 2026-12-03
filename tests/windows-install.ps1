@@ -38,10 +38,28 @@ foreach ($pair in @(@("'LocalApplicationData'",$local), @("'Programs','DoNotVeri
 # Isolate the mutex as well, so the real installation can remain open.
 $fixture = $fixture.Replace('"Global\" + $product', '"Local\test-' + [guid]::NewGuid() + '-" + $product')
 [IO.File]::WriteAllText($entry,$fixture,[Text.UTF8Encoding]::new($true))
-$runtimeStub = "if (!process.env.ANTIGRAVITY_APP_PATH || process.env.LOCALAPPDATA !== process.env.TALOS_AGW_TEST_LOCAL) process.exit(7);"
-[IO.File]::WriteAllText((Join-Path $src 'launch.cjs'),$runtimeStub)
-[IO.File]::Copy((Join-Path $PSScriptRoot '..\src\windows-shortcut.cs'),(Join-Path $src 'windows-shortcut.cs'))
+foreach ($name in @('windows-shortcut.cs','LICENSE','BRAND-ICONS-LICENSE')) {
+    [IO.File]::Copy((Join-Path $PSScriptRoot "..\src\$name"),(Join-Path $src $name))
+}
+# This child checks the launcher's forwarded arguments. The release CI runs the real Rust executable.
+$arch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+$target = if ($arch -eq 'ARM64') { 'aarch64-pc-windows-msvc' } else { 'x86_64-pc-windows-msvc' }
+$binDir = Join-Path $testDir "bin\$target"
+$null = [IO.Directory]::CreateDirectory($binDir)
+$env:TALOS_AGW_TEST_APP = Join-Path $appDir 'Antigravity.exe'
+$env:TALOS_AGW_TEST_RUNTIME = $runtime
 $env:TALOS_AGW_TEST_LOCAL = $local
+Add-Type -OutputAssembly (Join-Path $binDir 'talos-agw.exe') -OutputType ConsoleApplication -TypeDefinition @'
+using System;
+public class ForwardedArguments {
+    public static int Main(string[] args) {
+        return args.Length == 5 && args[0] == "run" && args[1] == "--app" &&
+            args[2] == Environment.GetEnvironmentVariable("TALOS_AGW_TEST_APP") &&
+            args[3] == "--runtime" && args[4] == Environment.GetEnvironmentVariable("TALOS_AGW_TEST_RUNTIME") &&
+            Environment.GetEnvironmentVariable("LOCALAPPDATA") == Environment.GetEnvironmentVariable("TALOS_AGW_TEST_LOCAL") ? 0 : 7;
+    }
+}
+'@
 
 if ($AppPath) {
     & $entry Install -AppPath $AppPath -DryRun
@@ -72,10 +90,12 @@ function Get-FileHash([string]$LiteralPath,[string]$Algorithm) {
     if ([IO.Path]::GetFileName($LiteralPath) -eq 'app.asar') { return @{Hash=$env:TALOS_AGW_TEST_ASAR_HASH} }
     throw "意外哈希目标 $LiteralPath"
 }
+& $entry VerifyApp -AppPath $exe
 & $entry Install -AppPath $exe -DryRun
 Assert-True (!(Test-Path $root)) 'DryRun 不可创建产品目录。'
 $env:TALOS_AGW_TEST_SIGNER = 'Unrelated Publisher'
 Assert-Rejected { & $entry Install -AppPath $exe -DryRun } 'Authenticode'
+Assert-Rejected { & $entry VerifyApp -AppPath $exe } 'Authenticode'
 $env:TALOS_AGW_TEST_STATUS = 'HashMismatch'
 Assert-Rejected { & $entry Install -AppPath $exe -DryRun } 'Authenticode'
 $env:TALOS_AGW_TEST_STATUS = 'NotSigned'
@@ -103,6 +123,8 @@ Assert-True ($owned.TargetPath -ieq $expectedTarget -and $owned.Arguments -ceq $
 Assert-True ($owned.WorkingDirectory -ieq $root -and $owned.IconPath -ieq $exe) '快捷方式的中文工作目录或图标路径失真。'
 Assert-True ($owned.Description -ceq 'talos-antigravity-workbench') '快捷方式归属描述错误。'
 Assert-True (Test-Path -LiteralPath (Join-Path $runtime 'windows-shortcut.cs')) '部署缺少快捷方式组件。'
+Assert-True (Test-Path -LiteralPath (Join-Path $runtime 'talos-agw.exe')) '部署缺少原生运行时。'
+Assert-True (@(Get-ChildItem -LiteralPath $runtime -Filter '*.cjs').Count -eq 0) '安装目录不应包含 Node 运行时脚本。'
 $override = Join-Path $root 'user\custom.css'
 [IO.File]::WriteAllText($override,'keep')
 & $entry Launch
@@ -115,19 +137,19 @@ $unknown = Join-Path $runtime 'keep.txt'
 Assert-Rejected { & $entry Uninstall } '未托管'
 Assert-True (Test-Path $unknown) '未托管数据不可移除。'
 [IO.File]::Move($unknown,(Join-Path $testDir 'keep.txt'))
-$oldContents = [IO.File]::ReadAllText((Join-Path $runtime 'launch.cjs'))
-[IO.File]::AppendAllText((Join-Path $src 'launch.cjs'), "`n// update test")
+$oldContents = [IO.File]::ReadAllText((Join-Path $runtime 'LICENSE'))
+[IO.File]::AppendAllText((Join-Path $src 'LICENSE'), "`n// update test")
 # A read-only shared handle prevents Replace from publishing the new shortcut after runtime swap.
 $held = [IO.File]::Open($linkPath,'Open','Read','Read')
 try { Assert-Rejected { & $entry Install -AppPath $exe } 'Replace' } finally { $held.Dispose() }
-Assert-True ([IO.File]::ReadAllText((Join-Path $runtime 'launch.cjs')) -ceq $oldContents) '更新失败后应恢复旧版本。'
+Assert-True ([IO.File]::ReadAllText((Join-Path $runtime 'LICENSE')) -ceq $oldContents) '更新失败后应恢复旧版本。'
 & $entry Install -AppPath $exe
 & $entry Install -AppPath $exe
-Assert-True ([IO.File]::ReadAllText((Join-Path $runtime 'launch.cjs')) -cne $oldContents) '未成功更新运行时。'
+Assert-True ([IO.File]::ReadAllText((Join-Path $runtime 'LICENSE')) -cne $oldContents) '未成功更新运行时。'
 
 $ownedLink = Join-Path $testDir 'owned.lnk'
 [IO.File]::Move($linkPath,$ownedLink)
-$foreignTarget = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
+$foreignTarget = $exe
 [Talos.Workbench.WindowsShortcut]::Save($linkPath,$foreignTarget,'其他参数',$testDir,$exe,'其他快捷方式')
 Assert-Rejected { & $entry Install -AppPath $exe } '其他同名快捷方式'
 Assert-Rejected { & $entry Uninstall } '其他同名快捷方式'

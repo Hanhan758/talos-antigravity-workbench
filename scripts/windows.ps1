@@ -1,7 +1,7 @@
 ﻿#requires -Version 5.1
 [CmdletBinding()]
 param(
-    [Parameter(Position=0)][ValidateSet('Install','Launch','Uninstall')][string]$Action = 'Install',
+    [Parameter(Position=0)][ValidateSet('Install','Launch','Uninstall','VerifyApp')][string]$Action = 'Install',
     [string]$AppPath,
     [switch]$DryRun,
     [switch]$FromShortcut
@@ -109,13 +109,31 @@ function Get-OfficialApp([string]$Preferred) {
     return $exe.FullName
 }
 
-function Assert-Node([string]$Path) {
-    if (![IO.Path]::IsPathRooted($Path) -or [IO.Path]::GetFileName($Path) -ine 'node.exe' -or !(Test-Path -LiteralPath $Path -PathType Leaf)) {
-        throw '未找到安装时选定的 node.exe，请在安装 Node.js 后重新运行 Install。'
+function Get-NativeBinary([string]$Repo) {
+    $arch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+    $cpu = switch ($arch) {
+        'AMD64' { 'x86_64' }
+        'ARM64' { 'aarch64' }
+        default { throw "当前发行支持 Windows x64 与 ARM64，无法识别架构：$arch" }
     }
-    # Avoid experimental SQLite warnings on stderr in Windows PowerShell 5.1.
-    & $Path --no-warnings -e "const [a,b]=process.versions.node.split('.').map(Number); if(a<22||(a===22&&b<13)||!require('node:sqlite').DatabaseSync)process.exit(1);"
-    if ($LASTEXITCODE -ne 0) { throw '需要 Node.js 22.13 或更高版本，并支持内置 node:sqlite。' }
+    $target = "$cpu-pc-windows-msvc"
+    foreach ($abi in @('msvc','gnullvm','gnu')) {
+        $binary = Join-Path $Repo "bin\$cpu-pc-windows-$abi\talos-agw.exe"
+        if (Test-Path -LiteralPath $binary) { return (Get-PlainItem $binary $false).FullName }
+    }
+
+    $manifest = Join-Path $Repo 'native\Cargo.toml'
+    if (!(Test-Path -LiteralPath $manifest) -or !(Test-Path -LiteralPath (Join-Path $Repo 'native\Cargo.lock'))) {
+        throw "缺少 $target 预编译运行时，请解压对应架构的完整发行包。"
+    }
+    $cargo = Get-Command cargo.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (!$cargo) { throw '从源码安装需要 Rust 与 MSVC 构建工具；也可解压预编译发行包安装。' }
+    $buildDir = if ($env:CARGO_TARGET_DIR) { [IO.Path]::GetFullPath($env:CARGO_TARGET_DIR) } else { Join-Path $Repo 'native\target' }
+    $binary = Join-Path $buildDir "$target\release\talos-agw.exe"
+    if ($DryRun) { return $binary }
+    & $cargo.Source build --manifest-path $manifest --locked --release --target $target --target-dir $buildDir | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "Rust 运行时构建失败，退出码 $LASTEXITCODE。" }
+    return (Get-PlainItem $binary $false).FullName
 }
 
 function Import-ShortcutType {
@@ -149,18 +167,17 @@ function Read-Runtime {
 
 function Install-Workbench {
     $app = Get-OfficialApp $AppPath
-    $node = (Get-Command node.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
-    Assert-Node $node
-    $src = Join-Path (Split-Path -Parent $PSScriptRoot) 'src'
-    $null = Get-PlainItem (Join-Path $src 'launch.cjs') $false
-    $sourceFiles = @(Get-ChildItem -LiteralPath $src -Force)
-    foreach ($entry in $sourceFiles) {
-        $null = Get-PlainItem $entry.FullName $false
-        if ($entry.Name -in @('windows.ps1', $marker)) { throw "运行时源文件名称冲突：$($entry.Name)" }
+    $repo = Split-Path -Parent $PSScriptRoot
+    $src = Join-Path $repo 'src'
+    $sourceFiles = foreach ($name in @('windows-shortcut.cs','LICENSE','BRAND-ICONS-LICENSE')) {
+        Get-PlainItem (Join-Path $src $name) $false
     }
+    $notices = Join-Path $repo 'THIRD-PARTY-NOTICES.txt'
+    if (Test-Path -LiteralPath $notices) { $sourceFiles += Get-PlainItem $notices $false }
     Assert-Shortcut
     if (Test-Path -LiteralPath $runtime) { $null = Read-Runtime }
-    if ($DryRun) { Write-Output "将使用 $app 和 $node，安装到 $root 并创建 $linkPath"; return }
+    $binary = Get-NativeBinary $repo
+    if ($DryRun) { Write-Output "将使用 $app 和 Rust 运行时 $binary，安装到 $root 并创建 $linkPath"; return }
 
     if (!(Test-Path -LiteralPath $root)) { New-PrivateRoot }
     $null = [IO.Directory]::CreateDirectory($programs)
@@ -178,8 +195,9 @@ function Install-Workbench {
     $null = New-Item -ItemType Directory -Path $stage
     try {
         foreach ($entry in $sourceFiles) { [IO.File]::Copy($entry.FullName,(Join-Path $stage $entry.Name)) }
+        [IO.File]::Copy($binary,(Join-Path $stage 'talos-agw.exe'))
         [IO.File]::Copy($PSCommandPath,(Join-Path $stage 'windows.ps1'))
-        $cfg = @{ product=$product; schema=1; app=$app; node=$node; files=@($sourceFiles.Name) + @('windows.ps1') }
+        $cfg = @{ product=$product; schema=1; app=$app; files=@($sourceFiles.Name) + @('windows.ps1','talos-agw.exe') }
         [IO.File]::WriteAllText((Join-Path $stage $marker),($cfg | ConvertTo-Json))
         Import-ShortcutType
         [Talos.Workbench.WindowsShortcut]::Save($newLink,$powerShellExe,$launchArgs,$root,$app,$product)
@@ -207,15 +225,14 @@ function Install-Workbench {
 function Launch-Workbench {
     $cfg = Read-Runtime
     $app = Get-OfficialApp $cfg.app
-    Assert-Node $cfg.node
+    $binary = Get-PlainItem (Join-Path $runtime 'talos-agw.exe') $false
     if (Get-Process -Name Antigravity -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $app }) {
         throw 'Antigravity 已在运行。请保存工作、正常退出应用，再从工作台启动。'
     }
     if ($DryRun) { Write-Output "已验证应用与运行时：$app"; return }
     $env:LOCALAPPDATA = $local
     $env:APPDATA = [Environment]::GetFolderPath('ApplicationData')
-    $env:ANTIGRAVITY_APP_PATH = $app
-    & $cfg.node (Join-Path $runtime 'launch.cjs')
+    & $binary.FullName run --app $app --runtime $runtime
     if ($LASTEXITCODE -ne 0) { throw "工作台运行时退出（$LASTEXITCODE）。请从 PowerShell 运行 Launch 查看错误详情。" }
 }
 
@@ -226,6 +243,12 @@ function Uninstall-Workbench {
     if (Test-Path -LiteralPath $linkPath) { [IO.File]::Delete($linkPath) }
     if (Test-Path -LiteralPath $runtime) { [IO.Directory]::Delete($runtime,$true) }
     Write-Output '已卸载工作台。用户设置、自定义文件与缓存均已保留。'
+}
+
+if ($Action -eq 'VerifyApp') {
+    if (!$AppPath) { throw 'VerifyApp 需要 -AppPath 指向已安装的 Antigravity.exe。' }
+    $null = Get-OfficialApp $AppPath
+    return
 }
 
 $lock = [Threading.Mutex]::new($false,("Global\" + $product + "-" + $sid.Value))

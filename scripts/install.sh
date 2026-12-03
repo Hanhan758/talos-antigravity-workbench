@@ -3,6 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+source "$SCRIPT_DIR/macos-paths.sh"
 SRC_DIR="$REPO_ROOT/src"
 LAUNCHER_SRC="$REPO_ROOT/launcher/main.m"
 
@@ -78,15 +79,19 @@ if ! /usr/bin/codesign --verify --strict -R="$GOOGLE_REQ" "$APP_PATH" >/dev/null
   exit 1
 fi
 
-if ! command -v node >/dev/null 2>&1; then
-  echo "错误：未找到 Node.js，请先安装 Node.js v22.13 及以上（例如 brew install node）。" >&2
-  exit 1
+if [[ "$(/usr/sbin/sysctl -n hw.optional.arm64 2>/dev/null || true)" == 1 ]]; then
+  TARGET=aarch64-apple-darwin
+else
+  TARGET=x86_64-apple-darwin
 fi
-
-NODE_BIN="$(command -v node)"
-if ! "$NODE_BIN" -e "require('node:sqlite')" >/dev/null 2>&1; then
-  echo "错误：当前 Node.js ($("$NODE_BIN" -v)) 不支持免实验开关的内置 node:sqlite，请升级到 Node.js v22.13 及以上。" >&2
-  exit 1
+NATIVE_BIN="$REPO_ROOT/bin/$TARGET/talos-agw"
+BUILD_NATIVE=0
+if [[ ! -x "$NATIVE_BIN" ]]; then
+  if [[ ! -f "$REPO_ROOT/native/Cargo.toml" || ! -f "$REPO_ROOT/native/Cargo.lock" ]] || ! command -v cargo >/dev/null 2>&1; then
+    echo "错误：缺少 $TARGET 的预编译运行时。请解压对应架构的发行包，或安装 Rust 后从完整源码构建。" >&2
+    exit 1
+  fi
+  BUILD_NATIVE=1
 fi
 
 # 拒绝符号链接目标（防止穿透覆盖）
@@ -108,24 +113,8 @@ if [[ -L "$RAW_RUNTIME" ]]; then
 fi
 
 # 路径规范化与归属安全校验（禁止覆盖原版 App、系统目录或非本项目托管的无关目录）
-normalize_path() {
-  "$NODE_BIN" -e '
-    const fs=require("node:fs"), p=require("node:path");
-    let cur=p.resolve(process.argv[1]);
-    const tail=[];
-    while(true){
-      try{ console.log(p.join(fs.realpathSync(cur), ...tail.reverse())); break; }
-      catch{
-        const parent=p.dirname(cur);
-        if(parent===cur){ console.log(p.join(cur, ...tail.reverse())); break; }
-        tail.push(p.basename(cur)); cur=parent;
-      }
-    }
-  ' "$1"
-}
-
 xml_escape() {
-  "$NODE_BIN" -e 'const s=process.argv[1];console.log(s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'\''/g,"&apos;"));' "$1"
+  printf '%s' "$1" | /usr/bin/sed -e 's/\&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/"/\&quot;/g' -e "s/'/\\&apos;/g"
 }
 
 REAL_APP="$(normalize_path "$APP_PATH")"
@@ -166,11 +155,6 @@ APP_PATH="$REAL_APP"
 DEST_APP="$REAL_DEST"
 RUNTIME_DIR="$REAL_RUNTIME"
 
-is_managed_manifest() {
-  local mf="$1"
-  [[ -f "$mf" ]] && "$NODE_BIN" -e 'const fs=require("node:fs");try{const j=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));process.exit(j&&j.managed_by==="talos-antigravity-workbench"?0:1);}catch{process.exit(1);}' "$mf"
-}
-
 is_legacy_runtime_dir() {
   local dir="$1"
   [[ -f "$dir/launch.cjs" && -f "$dir/appearance-pref.cjs" && -f "$dir/localization.js" ]] &&
@@ -209,13 +193,13 @@ if [[ -f "$ICON_SRC" ]]; then
 fi
 
 USE_CLANG=0
-if [[ "$NO_COMPILE" -eq 0 ]] && command -v clang >/dev/null 2>&1 && [[ -f "$LAUNCHER_SRC" ]]; then
+if [[ "$NO_COMPILE" -eq 0 ]] && /usr/bin/xcode-select -p >/dev/null 2>&1 && command -v clang >/dev/null 2>&1 && [[ -f "$LAUNCHER_SRC" ]]; then
   USE_CLANG=1
 fi
 
 LAUNCHER_HASH="$(
   {
-    printf '%s\n' "$APP_PATH" "$RUNTIME_DIR" "$NODE_BIN" "$DISPLAY_NAME" "$BUNDLE_ID" "$EXECUTABLE_NAME" "$SIGN_IDENTITY" "$USE_CLANG" "$ICON_FILE" "$ICON_HASH"
+    printf '%s\n' "$APP_PATH" "$RUNTIME_DIR" "rust-runtime-v1" "$DISPLAY_NAME" "$BUNDLE_ID" "$EXECUTABLE_NAME" "$SIGN_IDENTITY" "$USE_CLANG" "$ICON_FILE" "$ICON_HASH"
     [[ -f "$LAUNCHER_SRC" ]] && cat "$LAUNCHER_SRC"
   } | shasum -a 256 | awk '{print $1}'
 )"
@@ -231,7 +215,7 @@ fi
 
 echo "==> TALOS Antigravity Workbench 安装检查"
 echo "    原版应用: $APP_PATH (Google 官方签名已验证)"
-echo "    Node 运行时: $NODE_BIN ($("$NODE_BIN" -v))"
+echo "    Rust 运行时: ${TARGET}（$( [[ $BUILD_NATIVE -eq 1 ]] && echo 源码构建 || echo 预编译发行包 )）"
 echo "    运行时目录: $RUNTIME_DIR"
 echo "    目标启动器: $DEST_APP"
 echo "    复用图标: $( [[ $HAS_ICON -eq 1 ]] && echo "$ICON_SRC" || echo "未找到（将使用系统默认图标）" )"
@@ -240,6 +224,12 @@ echo "    启动器外壳: $( [[ $NEED_BUILD_APP -eq 0 ]] && echo "复用现有�
 if [[ "$DRY_RUN" -eq 1 ]]; then
   echo "[dry-run] 检查通过，未写入任何文件。"
   exit 0
+fi
+
+if [[ "$BUILD_NATIVE" -eq 1 ]]; then
+  BUILD_DIR="${CARGO_TARGET_DIR:-$REPO_ROOT/native/target}"
+  cargo build --manifest-path "$REPO_ROOT/native/Cargo.toml" --locked --release --target "$TARGET" --target-dir "$BUILD_DIR"
+  NATIVE_BIN="$BUILD_DIR/$TARGET/release/talos-agw"
 fi
 
 # 同卷暂存准备（全部构建与签名校验通过后才切换，任何失败均自动回滚保留旧版）
@@ -274,7 +264,9 @@ cleanup_on_exit() {
 trap cleanup_on_exit EXIT
 
 # 1. 准备新运行时源码 + 归属清单 + 启动器哈希（全部位于受管目录内，尚未触碰旧安装或父目录）
-cp "$SRC_DIR"/* "$STAGE_RUNTIME/"
+cp "$SRC_DIR/quota-only.sb" "$SRC_DIR/LICENSE" "$SRC_DIR/BRAND-ICONS-LICENSE" "$STAGE_RUNTIME/"
+if [[ -f "$REPO_ROOT/THIRD-PARTY-NOTICES.txt" ]]; then cp "$REPO_ROOT/THIRD-PARTY-NOTICES.txt" "$STAGE_RUNTIME/"; fi
+/usr/bin/install -m 755 "$NATIVE_BIN" "$STAGE_RUNTIME/talos-agw"
 cat > "$STAGE_RUNTIME/$MANIFEST_NAME" <<EOF
 {
   "managed_by": "talos-antigravity-workbench",
@@ -305,7 +297,6 @@ EOF
   ESC_BUNDLE_ID="$(xml_escape "$BUNDLE_ID")"
   ESC_APP_PATH="$(xml_escape "$APP_PATH")"
   ESC_RUNTIME_DIR="$(xml_escape "$RUNTIME_DIR")"
-  ESC_NODE_BIN="$(xml_escape "$NODE_BIN")"
 
   ICON_PLIST_ENTRY=""
   if [[ "$HAS_ICON" -eq 1 ]]; then
@@ -336,8 +327,6 @@ ${ICON_PLIST_ENTRY}
 	<string>${ESC_APP_PATH}</string>
 	<key>AGWRuntimeDir</key>
 	<string>${ESC_RUNTIME_DIR}</string>
-	<key>AGWNodePath</key>
-	<string>${ESC_NODE_BIN}</string>
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSDocumentsFolderUsageDescription</key>
@@ -355,14 +344,10 @@ EOF
 #!/bin/sh
 set -eu
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
-RES_DIR="$(CDPATH= cd -- "$SCRIPT_DIR/../Resources" && pwd)"
 PLIST="$SCRIPT_DIR/../Info.plist"
 PLIST_RUNTIME="$(/usr/bin/defaults read "$PLIST" AGWRuntimeDir 2>/dev/null || true)"
 PLIST_APP="$(/usr/bin/defaults read "$PLIST" AGWAppPath 2>/dev/null || true)"
-PLIST_NODE="$(/usr/bin/defaults read "$PLIST" AGWNodePath 2>/dev/null || true)"
 RUNTIME_DIR="${TALOS_AGW_RUNTIME:-${PLIST_RUNTIME:-$HOME/Library/Application Support/talos-antigravity-workbench/runtime}}"
-LAUNCH_SCRIPT="$RUNTIME_DIR/launch.cjs"
-[ -f "$LAUNCH_SCRIPT" ] || LAUNCH_SCRIPT="$RES_DIR/launch.cjs"
 APP_PATH="${ANTIGRAVITY_APP_PATH:-${PLIST_APP:-/Applications/Antigravity.app}}"
 if [ ! -d "$APP_PATH" ]; then
   /usr/bin/osascript -e 'display alert "未找到原版 Antigravity" message "请先安装 Google Antigravity。"' >/dev/null 2>&1 || true
@@ -377,25 +362,12 @@ if /usr/bin/pgrep -x "Antigravity" >/dev/null 2>&1; then
   /usr/bin/open -b "com.google.antigravity" >/dev/null 2>&1 || /usr/bin/open -a "$APP_PATH"
   exit 0
 fi
-NODE_BIN=""
-ZSH_NODE="$(/bin/zsh -lc 'command -v node' 2>/dev/null || true)"
-for cand in "$PLIST_NODE" /opt/homebrew/bin/node /usr/local/bin/node /usr/bin/node "$ZSH_NODE"; do
-  if [ -n "$cand" ] && [ -x "$cand" ] && "$cand" -e "require('node:sqlite')" >/dev/null 2>&1; then
-    NODE_BIN="$cand"
-    break
-  fi
-done
-if [ -z "$NODE_BIN" ]; then
-  /usr/bin/osascript -e 'display alert "Node.js 运行时不可用" message "需要支持内置 node:sqlite 的 Node.js v22.13 及以上，请升级后重跑 install.sh。"' >/dev/null 2>&1 || true
-  exit 1
-fi
-if [ ! -f "$LAUNCH_SCRIPT" ]; then
-  /usr/bin/osascript -e 'display alert "启动器文件不完整" message "缺少运行时 launch.cjs，请重新运行 install.sh 安装。"' >/dev/null 2>&1 || true
+if [ ! -x "$RUNTIME_DIR/talos-agw" ]; then
+  /usr/bin/osascript -e 'display alert "启动器文件不完整" message "缺少 Rust 运行时 talos-agw，请重新运行 install.sh 安装。"' >/dev/null 2>&1 || true
   exit 1
 fi
 cd "$HOME"
-export ANTIGRAVITY_APP_PATH="$APP_PATH"
-exec "$NODE_BIN" "$LAUNCH_SCRIPT"
+exec "$RUNTIME_DIR/talos-agw" run --app "$APP_PATH" --runtime "$RUNTIME_DIR"
 SHEOF
     chmod 755 "$STAGE_APP/Contents/MacOS/$EXECUTABLE_NAME"
   fi

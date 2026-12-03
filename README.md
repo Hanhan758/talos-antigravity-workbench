@@ -1,7 +1,7 @@
 # TALOS Antigravity 桌面工作台（`talos-antigravity-workbench`）
 
 > 由 **TALOS System** 维护的非官方、无侵入 **Google Antigravity 桌面端**增强启动器，适用于 macOS 和 Windows。
-> 安装后，通过新的工作台入口打开官方应用，沿用已有账号与对话。
+> macOS 和 Windows 使用同一个 Rust 运行时。按系统和处理器选择预编译 ZIP，解压后安装，即可沿用官方应用里的账号和对话。
 
 ---
 
@@ -61,7 +61,7 @@
 
 ## Windows 安装
 
-适用于 Windows 10/11 64 位，已核对 **Antigravity App 2.37.0** 的 x64 和 ARM64 官方安装包。先安装桌面 **Antigravity App** 和 Windows 版 **Node.js 22.13 或以上**（需要内置 `node:sqlite`）。[Google 官方下载](https://antigravity.google/download) · [Node.js 下载](https://nodejs.org/en/download)
+适用于 Windows 10/11 64 位，已核对 **Antigravity App 2.37.0** 的 x64 和 ARM64 官方安装包。先安装桌面 **Antigravity App**。在「设置 → 系统 → 系统信息」查看系统类型，选择对应的 x64 或 ARM64 预编译包。包中包含 Rust 可执行文件和 SQLite。[Google 官方下载](https://antigravity.google/download)
 
 1. 解压工作台 ZIP，双击根目录的 **`Install-Windows.cmd`**。安装程序会查找官方应用，在当前用户的开始菜单创建入口。
 2. 保存工作并完全退出已打开的 Antigravity，再从开始菜单打开 **TALOS Antigravity Workbench**。
@@ -84,21 +84,12 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows.ps1 Un
 - **模型与用量**沿用桌面应用的模型菜单和本地会话统计。Windows 的 5 小时及每周剩余额度请到 **Antigravity 设置 → 模型** 查看。后台 CLI 额度轮询和耗尽预测目前仅在 macOS 提供。[Google 设置说明](https://antigravity.google/docs/settings)
 - **官方应用更新**后，启动器会重新检查应用身份。2.37.0 的主程序没有独立签名，工作台通过已核验的官方安装包比对主程序与 `resources\app.asar` 的 SHA-256。遇到尚未登记的无签名新版时，可先从 Google 原版入口继续工作。
 
-## macOS 环境要求
-
-- **操作系统**：macOS（已验证 Apple Silicon + Google Antigravity `2.35.2`）
-- **原版应用**：已安装官方 `/Applications/Antigravity.app`
-- **运行时**：Node.js `v22.13+`（需要免实验开关默认启用内置 `node:sqlite`；安装器会将校验通过的 `node` 绝对路径写入启动器 `Info.plist`，避免 nvm/fnm 等多版本环境错位；如检测到 `clang` 会编译原生轻量启动器，未安装 Xcode CLT 时自动降级为轻量 Shell 启动入口）
-
----
-
 ## macOS 安装
 
+先安装 Google 官方桌面版 Antigravity。在「关于本机」查看芯片类型，Apple 芯片选 `aarch64-apple-darwin`，Intel 芯片选 `x86_64-apple-darwin`。解压对应的工作台 ZIP，在该目录运行：
+
 ```bash
-git clone https://github.com/Hanhan758/talos-antigravity-workbench.git
-cd talos-antigravity-workbench
-chmod +x scripts/install.sh scripts/uninstall.sh
-./scripts/install.sh
+bash scripts/install.sh
 ```
 
 安装完成后：
@@ -124,15 +115,29 @@ chmod +x scripts/install.sh scripts/uninstall.sh
 
 ---
 
+## 源码构建与测试
+
+`native/` 包含两端共用的 Rust 启动、进程通信、偏好、会话统计和通知逻辑。SQLite 随二进制编译。主题、翻译词典、面板等界面资源在构建时嵌入程序，个人覆写仍从 `user/` 读取。macOS 的应用外壳和 Windows 的开始菜单安装脚本负责接入系统。
+
+从源码安装需要 Rust 稳定工具链和本机 C 编译工具，用于构建 SQLite。macOS 可用 Xcode Command Line Tools，Windows 可用 Visual Studio C++ Build Tools。用户安装预编译包无需安装 Rust 或 Node.js。
+
+```sh
+cargo build --release --locked --manifest-path native/Cargo.toml
+cargo test --locked --manifest-path native/Cargo.toml
+```
+
+开发时可额外安装 Node.js 22.13+，运行 `npm test` 检查界面脚本和兼容用例。验证分支的 Actions 构建提供各架构的 ZIP；在对应运行的 Artifacts 中选择自己的系统。[GitHub Actions](https://github.com/Hanhan758/talos-antigravity-workbench/actions/workflows/windows.yml)
+
 ## 工作原理与安全边界
 
 - **无侵入**：通过 Electron 匿名调试管道（`--remote-debugging-pipe`）仅向本机 `https://127.0.0.1:<port>` 的 Antigravity 主窗口注入前端样式与脚本，不开启对外端口，不修改原版 `app.asar`。
 - **安全安装与回滚**：安装器与卸载器会校验归属清单（`.talos-agw-managed.json`），拒绝覆盖或删除原版应用、系统目录及非本项目托管目录；更新时先在同卷暂存并完成严格签名校验，失败自动回滚保留旧版。
 - **防 macOS「文稿」反复授权弹窗**：
-  - **动静分离（固定启动器 CDHash）**：运行时 JS/CSS 独立部署在 `~/Library/Application Support/talos-antigravity-workbench/runtime/`，启动器 `.app` 仅保留轻量外壳与原版图标；后续运行 `install.sh` 更新主题或汉化时不会重签 `.app`，避免 macOS TCC 因签名哈希变化而反复弹窗。如需进一步绑定证书身份，也支持 `--sign "<本机证书名>"`。
+  - **动静分离（固定启动器 CDHash）**：包含内嵌 JS/CSS 的 Rust 可执行文件部署在 `~/Library/Application Support/talos-antigravity-workbench/runtime/`，启动器 `.app` 仅保留轻量外壳与原版图标；后续运行 `install.sh` 仅更新运行时且启动器配置不变时不会重签 `.app`，避免 macOS TCC 因签名哈希变化而反复弹窗。如需进一步绑定证书身份，也支持 `--sign "<本机证书名>"`。
   - **受限额度查询与开关**：后台额度查询调用本机官方 `agy /usage`（并在面板中明确标注为「CLI 账号额度」，若桌面与 CLI 登录不同账号可随时在「系统设置 → 外观界面 → 额度查询」关闭后台查询）。查询进程运行在 `sandbox-exec` 黑名单沙盒（`quota-only.sb`）中，显式拒绝读取 `Documents`、`Desktop`、`Downloads` 及拉起外部进程，并在退出时按进程组回收。
 - **macOS 原版官方签名校验**：原生启动器与 Shell 降级入口统一使用 `codesign --verify --strict` 校验 Google LLC (`EQHXZ8M8AV`) 与 `com.google.antigravity` 签名身份，未通过直接中止启动。
 - **网络与隐私边界**：本项目不向任何第三方服务器上传对话内容、账号或令牌；但在开启额度查询时会调用官方 `agy` CLI 联网获取配额，账号底栏在已登录时会按官方原样加载 `googleusercontent.com` 远程头像。
+- **退出工作台**：请用 Antigravity 窗口正常退出。Electron 会在工作台管道中断时退出本次启动的应用，强制结束后台运行时可能一并关闭窗口。
 - **随时回退**：若官方大改版导致某项样式失效，从 Google 原版入口启动即可继续使用。
 
 ---
