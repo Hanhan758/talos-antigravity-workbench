@@ -152,6 +152,7 @@ if (process.platform === 'darwin' && fs.existsSync('/Applications/Antigravity.ap
     // 3d. Native install + multi-update CDHash stability + pre-swap & mid-swap rollback + launch rolled-back old app
     execFileSync('bash', [installSh, '--dest', testApp, '--runtime', testRuntime, '--name', 'Antigravity Workbench Test'], { stdio: 'pipe' });
     execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', testApp], { stdio: 'pipe' });
+    assert.match(execFileSync(path.join(testRuntime, 'talos-agw'), ['--version'], { encoding: 'utf8' }), /^talos-agw \d/);
     const cdHashBefore = readCdHash(testApp);
     const mtimeBefore = fs.statSync(path.join(testApp, 'Contents/MacOS/AntigravityWorkbench')).mtimeMs;
 
@@ -174,7 +175,8 @@ if (process.platform === 'darwin' && fs.existsSync('/Applications/Antigravity.ap
       '--name', 'Antigravity Workbench Test', '--rebuild-launcher', '--sign', 'NON_EXISTENT_SIGN_IDENTITY_99999'
     ], { encoding: 'utf8' });
     assert.notEqual(failSign.status, 0);
-    assert.ok(fs.existsSync(path.join(testRuntime, 'launch.cjs')), 'Old runtime must survive pre-swap failure');
+    assert.ok(fs.existsSync(path.join(testRuntime, 'talos-agw')), 'Old runtime must survive pre-swap failure');
+    assert.ok(!fs.readdirSync(testRuntime).some(name => name.endsWith('.cjs')), 'Installed app must use the Rust runtime');
     assert.equal(readCdHash(testApp), cdHashBefore, 'Old launcher CDHash must survive pre-swap failure');
 
     // Mid-swap failure (stage 3: runtime already swapped, then app swap fails because old app is locked via uchg)
@@ -207,7 +209,7 @@ if (process.platform === 'darwin' && fs.existsSync('/Applications/Antigravity.ap
     // Verify rolled-back old launcher can actually execute cleanly when Antigravity is running
     let rolledBackLaunched = false;
     const runningCheck = spawnSync('/usr/bin/lsappinfo', ['info', '-only', 'pid', 'com.google.antigravity'], { encoding: 'utf8' });
-    if (runningCheck.status === 0 && /"pid"\s*=\s*\d+/.test(runningCheck.stdout || '')) {
+    if (process.env.TALOS_AGW_SMOKE_SKIP_ACTIVATE !== '1' && runningCheck.status === 0 && /"pid"\s*=\s*\d+/.test(runningCheck.stdout || '')) {
       const launchOld = spawnSync(path.join(testApp, 'Contents/MacOS/AntigravityWorkbench'), [], { encoding: 'utf8', timeout: 5000 });
       assert.equal(launchOld.status, 0, `Rolled-back old launcher failed to run: ${launchOld.stderr}`);
       rolledBackLaunched = true;

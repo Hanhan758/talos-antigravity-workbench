@@ -7,7 +7,7 @@ description: 在 macOS 或 Windows 上无侵入安装、更新或卸载 TALOS An
 
 ## Windows
 
-Windows 10/11 64 位需要已安装的 Antigravity App 与 Node.js 22.13+。先在仓库根目录执行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows.ps1 Install -DryRun`，预检成功后去掉 `-DryRun` 安装或更新。自定义安装位置可追加 `-AppPath` 与完整的 Antigravity.exe 路径。
+Windows 10/11 64 位需要已安装的 Antigravity App 与对应处理器的 Rust 预编译工作台包。先在仓库根目录执行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows.ps1 Install -DryRun`，预检成功后去掉 `-DryRun` 安装或更新。自定义安装位置可追加 `-AppPath` 与完整的 Antigravity.exe 路径。
 
 提醒用户完全退出原版，然后从开始菜单打开 **TALOS Antigravity Workbench**，在设置中验证主题与语言。Windows 的额度通过官方「设置 → 模型」查看。需要卸载时将子命令换为 `Uninstall`。支持的官方版本和验证方式见 [README](README.md)。
 
@@ -19,7 +19,7 @@ Windows 10/11 64 位需要已安装的 Antigravity App 与 Node.js 22.13+。先�
 确认以下前提：
 - 系统为 macOS（`uname -s` 为 `Darwin`）
 - 已安装原版 `/Applications/Antigravity.app`（或用户指定的路径）
-- 已安装 Node.js v22.13 及以上（免实验参数支持内置 `node:sqlite`，可通过 `node -e "require('node:sqlite')"` 验证）
+- 已解压当前处理器的 Rust 预编译包；从源码安装时需要 Rust 工具链和本机 C 编译器。
 
 ## 2. 执行安装或更新
 
