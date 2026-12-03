@@ -118,10 +118,18 @@ function Assert-Node([string]$Path) {
     if ($LASTEXITCODE -ne 0) { throw '需要 Node.js 22.13 或更高版本，并支持内置 node:sqlite。' }
 }
 
+function Import-ShortcutType {
+    if ('Talos.Workbench.WindowsShortcut' -as [type]) { return }
+    $dir = if ($PSScriptRoot -ieq $runtime) { $runtime } else { Join-Path (Split-Path -Parent $PSScriptRoot) 'src' }
+    $source = Get-PlainItem (Join-Path $dir 'windows-shortcut.cs') $false
+    Add-Type -TypeDefinition ([IO.File]::ReadAllText($source.FullName))
+}
+
 function Assert-Shortcut {
     if (!(Test-Path -LiteralPath $linkPath)) { return }
     $null = Get-PlainItem $linkPath $false
-    $link = (New-Object -ComObject WScript.Shell).CreateShortcut($linkPath)
+    Import-ShortcutType
+    $link = [Talos.Workbench.WindowsShortcut]::Read($linkPath)
     if ($link.TargetPath -ine $powerShellExe -or $link.Arguments -cne $launchArgs -or $link.Description -cne $product) {
         throw "开始菜单中已有其他同名快捷方式：$linkPath"
     }
@@ -173,13 +181,8 @@ function Install-Workbench {
         [IO.File]::Copy($PSCommandPath,(Join-Path $stage 'windows.ps1'))
         $cfg = @{ product=$product; schema=1; app=$app; node=$node; files=@($sourceFiles.Name) + @('windows.ps1') }
         [IO.File]::WriteAllText((Join-Path $stage $marker),($cfg | ConvertTo-Json))
-        $link = (New-Object -ComObject WScript.Shell).CreateShortcut($newLink)
-        $link.TargetPath = $powerShellExe
-        $link.Arguments = $launchArgs
-        $link.IconLocation = $app + ',0'
-        $link.WorkingDirectory = $root
-        $link.Description = $product
-        $link.Save()
+        Import-ShortcutType
+        [Talos.Workbench.WindowsShortcut]::Save($newLink,$powerShellExe,$launchArgs,$root,$app,$product)
         if (Test-Path -LiteralPath $runtime) { [IO.Directory]::Move($runtime,$backup) }
         [IO.Directory]::Move($stage,$runtime)
         $swapped = $true

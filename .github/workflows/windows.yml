@@ -31,15 +31,17 @@ jobs:
           $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'TALOS Antigravity Workbench.lnk'
           Start-Process -FilePath $link
           $status = Join-Path $env:LOCALAPPDATA 'talos-antigravity-workbench\cache\status.json'
+          $lastPhase = 'no status file'
           $until = (Get-Date).AddSeconds(90)
           do {
             Start-Sleep -Seconds 1
             if (Test-Path $status) {
               $state = Get-Content -Raw -Encoding UTF8 $status | ConvertFrom-Json
+              $lastPhase = "$($state.phase), local pages: $($state.pages)"
               if ($state.phase -in @('checking','localized') -and $state.pages -gt 0) {
                 Write-Output "Connected to the official desktop window ($($state.phase))."
                 return
               }
             }
           } while ((Get-Date) -lt $until)
-          throw 'The packaged shortcut did not reach a local desktop window in time'
+          throw "The packaged shortcut did not reach a local desktop window in time ($lastPhase)"

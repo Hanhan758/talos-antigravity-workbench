@@ -40,6 +40,7 @@ $fixture = $fixture.Replace('"Global\" + $product', '"Local\test-' + [guid]::New
 [IO.File]::WriteAllText($entry,$fixture,[Text.UTF8Encoding]::new($true))
 $runtimeStub = "if (!process.env.ANTIGRAVITY_APP_PATH || process.env.LOCALAPPDATA !== process.env.TALOS_AGW_TEST_LOCAL) process.exit(7);"
 [IO.File]::WriteAllText((Join-Path $src 'launch.cjs'),$runtimeStub)
+[IO.File]::Copy((Join-Path $PSScriptRoot '..\src\windows-shortcut.cs'),(Join-Path $src 'windows-shortcut.cs'))
 $env:TALOS_AGW_TEST_LOCAL = $local
 
 if ($AppPath) {
@@ -95,6 +96,13 @@ Assert-Rejected { & $entry Install -AppPath $exe } ''
 [IO.Directory]::Move($root,(Join-Path $testDir 'foreign-root'))
 & $entry Install -AppPath $exe
 Assert-True (Test-Path $linkPath) '未创建开始菜单入口。'
+$owned = [Talos.Workbench.WindowsShortcut]::Read($linkPath)
+$expectedTarget = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
+$expectedArgs = '-NoLogo -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + (Join-Path $runtime 'windows.ps1') + '" Launch -FromShortcut'
+Assert-True ($owned.TargetPath -ieq $expectedTarget -and $owned.Arguments -ceq $expectedArgs) '快捷方式的目标或中文启动参数失真。'
+Assert-True ($owned.WorkingDirectory -ieq $root -and $owned.IconPath -ieq $exe) '快捷方式的中文工作目录或图标路径失真。'
+Assert-True ($owned.Description -ceq 'talos-antigravity-workbench') '快捷方式归属描述错误。'
+Assert-True (Test-Path -LiteralPath (Join-Path $runtime 'windows-shortcut.cs')) '部署缺少快捷方式组件。'
 $override = Join-Path $root 'user\custom.css'
 [IO.File]::WriteAllText($override,'keep')
 & $entry Launch
@@ -119,9 +127,8 @@ Assert-True ([IO.File]::ReadAllText((Join-Path $runtime 'launch.cjs')) -cne $old
 
 $ownedLink = Join-Path $testDir 'owned.lnk'
 [IO.File]::Move($linkPath,$ownedLink)
-$foreignLink = (New-Object -ComObject WScript.Shell).CreateShortcut($linkPath)
-$foreignLink.TargetPath = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
-$foreignLink.Save()
+$foreignTarget = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
+[Talos.Workbench.WindowsShortcut]::Save($linkPath,$foreignTarget,'其他参数',$testDir,$exe,'其他快捷方式')
 Assert-Rejected { & $entry Install -AppPath $exe } '其他同名快捷方式'
 Assert-Rejected { & $entry Uninstall } '其他同名快捷方式'
 [IO.File]::Move($linkPath,(Join-Path $testDir 'foreign.lnk'))
