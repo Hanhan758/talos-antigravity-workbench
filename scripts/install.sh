@@ -24,13 +24,13 @@ usage() {
 用法: ./scripts/install.sh [选项]
 
 在 ~/Applications/ 下生成轻量 macOS 启动器，复用原版 Antigravity 图标，不改动原版应用包。
-运行时源码部署在独立目录（~/Library/Application Support/talos-antigravity-workbench/runtime），
+Rust 运行时部署在独立目录（~/Library/Application Support/talos-antigravity-workbench/runtime），
 后续更新主题、汉化或脚本不会重签启动器 .app，避免 macOS TCC（文稿/桌面授权）反复弹窗。
 
 选项:
   --app <路径>          指定原版 Antigravity.app 路径（默认: /Applications/Antigravity.app）
   --dest <路径>         指定生成的启动器 .app 路径（默认: ~/Applications/Antigravity 中文.app）
-  --runtime <路径>      指定运行时脚本部署目录（默认: ~/Library/Application Support/talos-antigravity-workbench/runtime）
+  --runtime <路径>      指定 Rust 运行时部署目录（默认: ~/Library/Application Support/talos-antigravity-workbench/runtime）
   --name <名称>         指定启动器显示名称（默认: Antigravity 中文）
   --sign <签名身份>     指定 codesign 签名身份（默认: - 本地 ad-hoc；可填本机自签证书名进一步固定 TCC 身份）
   --rebuild-launcher    强制重建并重签启动器 .app（即使启动器外壳未变化）
@@ -263,7 +263,7 @@ cleanup_on_exit() {
 }
 trap cleanup_on_exit EXIT
 
-# 1. 准备新运行时源码 + 归属清单 + 启动器哈希（全部位于受管目录内，尚未触碰旧安装或父目录）
+# 1. 准备新运行时 + 归属清单 + 启动器哈希（全部位于受管目录内，尚未触碰旧安装或父目录）
 cp "$SRC_DIR/quota-only.sb" "$SRC_DIR/LICENSE" "$SRC_DIR/BRAND-ICONS-LICENSE" "$STAGE_RUNTIME/"
 if [[ -f "$REPO_ROOT/THIRD-PARTY-NOTICES.txt" ]]; then cp "$REPO_ROOT/THIRD-PARTY-NOTICES.txt" "$STAGE_RUNTIME/"; fi
 /usr/bin/install -m 755 "$NATIVE_BIN" "$STAGE_RUNTIME/talos-agw"
@@ -395,7 +395,7 @@ if [[ "$NEED_BUILD_APP" -eq 1 ]]; then
 fi
 
 echo "✅ 安装完成：$DEST_APP"
-echo "   - 运行时脚本目录：$RUNTIME_DIR"
+echo "   - Rust 运行时目录：$RUNTIME_DIR"
 echo "   - 原版应用未被修改，可继续正常接收官方自动更新。"
 echo "   - 后续更新主题/汉化脚本不会重签启动器 .app，避免 macOS 重复弹出「文稿」权限提示。"
 echo "   - 请先完全退出正在运行的 Antigravity，再打开「${DISPLAY_NAME}」即可生效。"

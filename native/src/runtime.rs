@@ -130,7 +130,7 @@ fn current_id(v: &Value) -> &str {
     v.as_str().filter(|s| state::valid_id(s)).unwrap_or("")
 }
 impl Workbench {
-    fn status(&mut self, phase: &str, details: Value) -> Result<()> {
+    fn status(&mut self, phase: &str, details: Value) {
         let mut item = json!({"phase":phase,"appPid":self.pipe.pid(),"pages":0,"labelsFound":0,"examples":[],"panel":{},"naming":null,"appearance":null});
         if let Some(values) = details.as_object() {
             for (k, v) in values {
@@ -141,10 +141,11 @@ impl Workbench {
             let previous = item.clone();
             item["updatedAt"] =
                 json!(chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true));
-            state::write_private(&self.status_path, item.to_string().as_bytes())?;
-            self.previous = previous;
+            // 诊断文件可能被查阅工具暂时锁住；下一轮重试，保持桌面会话运行。
+            if state::write_private(&self.status_path, item.to_string().as_bytes()).is_ok() {
+                self.previous = previous;
+            }
         }
-        Ok(())
     }
     fn naming(&mut self, window: &Window, v: &Value) -> Result<()> {
         if let Some(retired) = v["retired"].as_array() {
@@ -303,7 +304,10 @@ impl Workbench {
             &mut self.pipe,
             &w.session,
             &w.url,
-            &format!("const update={update}; {APPLY}"),
+            &format!(
+                "const update=JSON.parse({}); {APPLY}",
+                json!(update.to_string())
+            ),
         )?;
         if !result.is_null() {
             w.last_profile = Some(ctx);
@@ -334,7 +338,7 @@ impl Workbench {
         }
         let name = &snapshot["naming"];
         Ok(
-            json!({"applied":snapshot["applied"],"labels":snapshot["labels"],"panel":result,"appearance":if appearance.is_object(){Some(appearance_summary)}else{None},
+            json!({"applied":snapshot["applied"],"labelCount":snapshot["labelCount"],"labels":snapshot["labels"],"panel":result,"appearance":if appearance.is_object(){Some(appearance_summary)}else{None},
             "naming":{"phase":name["phase"],"handled":name["handled"],"awaiting":name["awaiting"],"hasRoute":name["hasRoute"],"hasFirst":name["hasFirst"],"listedBefore":name["listedBefore"]}}),
         )
     }
@@ -380,6 +384,7 @@ impl Workbench {
         }
         let models = self.services.models();
         let mut labels = HashSet::new();
+        let mut labels_found = 0;
         let mut panel = Value::Null;
         let mut appearance = Value::Null;
         let mut naming = Value::Null;
@@ -420,6 +425,7 @@ impl Workbench {
             w.url = url.into();
             if let Ok(snapshot) = self.render(&mut w, &models) {
                 if snapshot["applied"] == true {
+                    labels_found += snapshot["labelCount"].as_u64().unwrap_or(0).min(100);
                     if let Some(items) = snapshot["labels"].as_array() {
                         labels.extend(
                             items
@@ -481,18 +487,19 @@ impl Workbench {
         .filter(|s| labels.contains(**s))
         .take(6)
         .collect();
-        self.status(if labels.is_empty(){"checking"}else{"localized"},json!({"pages":pages.len(),"labelsFound":labels.len(),"examples":examples,"panel":if panel.is_null(){json!({"mounted":false})}else{panel},"appearance":appearance,"naming":naming}))
+        self.status(if labels_found == 0 {"checking"}else{"localized"},json!({"pages":pages.len(),"labelsFound":labels_found,"examples":examples,"panel":if panel.is_null(){json!({"mounted":false})}else{panel},"appearance":appearance,"naming":naming}));
+        Ok(())
     }
     fn run(mut self) -> Result<u8> {
-        self.status("starting", Value::Null)?;
+        self.status("starting", Value::Null);
         let mut due = Instant::now();
         loop {
             if crate::shutdown::requested() {
-                self.status("terminated", Value::Null)?;
+                self.status("terminated", Value::Null);
                 return Ok(0);
             }
             if let Some(code) = self.pipe.try_exit()? {
-                self.status(if code == 0 { "closed" } else { "app-failed" }, Value::Null)?;
+                self.status(if code == 0 { "closed" } else { "app-failed" }, Value::Null);
                 return Ok(if code == 0 { 0 } else { 1 });
             }
             for event in self.pipe.drain_events() {
@@ -522,7 +529,7 @@ impl Workbench {
             }
             if Instant::now() >= due {
                 if self.poll().is_err() {
-                    self.status("connection-unavailable", Value::Null)?;
+                    self.status("connection-unavailable", Value::Null);
                 }
                 due = Instant::now() + Duration::from_millis(1500);
             }

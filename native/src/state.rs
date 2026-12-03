@@ -472,9 +472,11 @@ impl Profile {
                 .filter(|m| m.is_file() && owned(m))
                 .and_then(|m| Some((m.modified().ok()?, m.len())));
             if stamp != self.stamp {
-                self.stamp = stamp;
-                let hint = read_file(&self.native, 4 * 1024 * 1024, false)
-                    .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+                let observed = read_file(&self.native, 4 * 1024 * 1024, false)
+                    .and_then(|s| serde_json::from_str::<Value>(&s).ok());
+                // Windows 的共享锁可能只允许查询元数据；保留下一轮重试机会。
+                self.stamp = if observed.is_some() { stamp } else { None };
+                let hint = observed
                     .and_then(|v| {
                         v["agy.onboarding.lastLoginUsername"]
                             .as_str()
@@ -516,6 +518,31 @@ impl Profile {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn unreadable_account_snapshot_is_retried() {
+        let dir = tempfile::tempdir().unwrap();
+        let native = dir.path().join("app_storage.json");
+        fs::write(&native, "{").unwrap();
+        let mut profile = Profile {
+            cached: Value::Null,
+            hint: String::new(),
+            disabled: false,
+            file: dir.path().join("display-profile.json"),
+            native: native.clone(),
+            checked: 0,
+            stamp: None,
+        };
+        assert_eq!(profile.context()["hint"], "");
+        assert!(profile.stamp.is_none());
+        fs::write(
+            native,
+            r#"{"agy.onboarding.lastLoginUsername":"test@example.test"}"#,
+        )
+        .unwrap();
+        profile.checked = 0;
+        assert_eq!(profile.context()["hint"], "test@example.test");
+        assert!(profile.stamp.is_some());
+    }
     #[test]
     fn receipt_compatible_and_no_plain_text() {
         let dir = tempfile::tempdir().unwrap();

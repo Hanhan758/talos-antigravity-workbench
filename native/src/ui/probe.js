@@ -24,6 +24,7 @@ return {
   appearance: inspect(() => window.__agLocalAppearance?.snapshot()),
   naming: inspect(() => window.__agNewChatNames?.collect()),
   quotaIntent: inspect(() => window.__agQuotaSummary?.takeRequest(panel?.mounted === true && panel?.pageVisible === true)),
+  labelCount: Array.isArray(localization?.labels) ? Math.min(100, localization.labels.length) : 0,
   labels: Array.isArray(localization?.labels) ? localization.labels.filter(label => safeLabels.has(label)).slice(0,100) : [],
   applied: localization?.applied === true
 };
