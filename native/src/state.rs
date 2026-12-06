@@ -16,7 +16,9 @@ pub fn owned(m: &fs::Metadata) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        !m.is_symlink() && m.uid() == unsafe { libc::geteuid() }
+        // SAFETY: POSIX geteuid(2) 总是成功且无内存安全前置条件。
+        let euid = unsafe { libc::geteuid() };
+        !m.is_symlink() && m.uid() == euid
     }
     #[cfg(windows)]
     {

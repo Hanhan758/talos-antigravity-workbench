@@ -314,15 +314,21 @@ impl Query {
 // waitid(WNOWAIT) 保留组长的 PID，清理其子进程后再 wait，避免误伤已复用的 PID。
 struct Group(Option<Child>);
 impl Group {
-    fn child(&mut self) -> &mut Child {
-        self.0.as_mut().expect("owned query process")
+    fn child(&mut self) -> Option<&mut Child> {
+        self.0.as_mut()
     }
     fn exited(&mut self) -> io::Result<bool> {
+        let Some(child) = self.child() else {
+            return Ok(true);
+        };
+        let pid = child.id();
+        // SAFETY: libc::siginfo_t 是 C POD 结构体，全零初始化符合 waitid(2) 输出参数要求。
         let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+        // SAFETY: info 为有效可写指针，pid 为本进程派生的子进程组长 ID。
         let result = unsafe {
             libc::waitid(
                 libc::P_PID,
-                self.child().id(),
+                pid,
                 &mut info,
                 libc::WEXITED | libc::WNOHANG | libc::WNOWAIT,
             )
@@ -334,15 +340,25 @@ impl Group {
         }
     }
     fn signal(&mut self, sig: i32) {
-        unsafe {
-            libc::kill(-(self.child().id() as i32), sig);
+        if let Some(child) = self.child() {
+            let pgid = -(child.id() as i32);
+            // SAFETY: pgid 指向由本进程创建的独立进程组（process_group(0)）。
+            unsafe {
+                libc::kill(pgid, sig);
+            }
         }
     }
     fn finish(&mut self) -> io::Result<std::process::ExitStatus> {
         self.signal(libc::SIGKILL);
-        self.child().wait().inspect(|_| {
-            self.0.take();
-        })
+        let Some(child) = self.child() else {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "query process already finished",
+            ));
+        };
+        let status = child.wait()?;
+        self.0.take();
+        Ok(status)
     }
 }
 impl Drop for Group {
@@ -366,13 +382,16 @@ fn capture(mut command: Command, timeout: Duration, cancel: &AtomicBool) -> Resu
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
     let mut group = Group(Some(command.spawn()?));
-    let mut output = group.child().stdout.take().context("无法读取查询结果")?;
+    let mut output = group
+        .child()
+        .and_then(|c| c.stdout.take())
+        .context("无法读取查询结果")?;
     let fd = output.as_raw_fd();
+    // SAFETY: fd 属于当前存活的子进程 stdout 管道，F_GETFL 无指针参数。
     let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
-    ensure!(
-        flags >= 0 && unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) } >= 0,
-        "无法设置读取超时"
-    );
+    // SAFETY: fd 有效且 flags 已由 F_GETFL 成功读取，仅追加 O_NONBLOCK 标志。
+    let set_nonblock = flags >= 0 && unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) } >= 0;
+    ensure!(set_nonblock, "无法设置读取超时");
     let deadline = Instant::now() + timeout;
     let mut result = Vec::new();
     let mut buf = [0u8; 8192];

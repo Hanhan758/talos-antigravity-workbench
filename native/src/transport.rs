@@ -293,7 +293,12 @@ mod tests {
     #[test]
     fn oversized_unterminated_input_is_rejected_at_the_frame_limit() {
         let bytes = io::repeat(b'x').take(MAX_FRAME as u64 + 1);
-        let result = read_frames(bytes, &AtomicBool::new(false), |_| panic!("帧不应被传递"));
+        let delivered = AtomicBool::new(false);
+        let result = read_frames(bytes, &AtomicBool::new(false), |_| {
+            delivered.store(true, Ordering::Relaxed);
+            true
+        });
+        assert!(!delivered.load(Ordering::Relaxed));
         assert_eq!(result.unwrap_err().kind(), io::ErrorKind::InvalidData);
     }
 }

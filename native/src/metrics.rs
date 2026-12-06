@@ -166,7 +166,12 @@ fn session_status(db: &Connection) -> Result<Value> {
         ));
     }
     static CANCEL: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?i)(?-u:\b)(?:cancel(?:led|ed)?|abort(?:ed)?|interrupt(?:ed)?|stopped\s+by\s+user)(?-u:\b)").unwrap()
+        #[expect(
+            clippy::expect_used,
+            reason = "compile-time constant regex literal"
+        )]
+        Regex::new(r"(?i)(?-u:\b)(?:cancel(?:led|ed)?|abort(?:ed)?|interrupt(?:ed)?|stopped\s+by\s+user)(?-u:\b)")
+            .expect("valid cancel regex")
     });
     let error = db.query_row(
         "SELECT step_type,status,error_details FROM steps WHERE step_type!=14 ORDER BY idx DESC LIMIT 1",

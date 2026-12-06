@@ -34,6 +34,10 @@ const ORDER: [&str; 7] = [
     "picker",
 ];
 static BASE_DICT: LazyLock<Value> = LazyLock::new(|| {
+    #[expect(
+        clippy::expect_used,
+        reason = "built-in i18n.json is embedded at compile time and verified by tests"
+    )]
     serde_json::from_str(include_str!("../../src/i18n.json")).expect("built-in i18n.json")
 });
 const USER_FILES: [(&str, u64); 3] = [
@@ -98,7 +102,13 @@ fn merged([dictionary, css, snippets]: &[Option<String>; 3]) -> Value {
 
 // 只扫描原模板。用户词典、CSS、片段或账号字段中形似占位符的文本不再进入替换。
 fn render(template: &str, replacement: impl Fn(&str) -> String) -> String {
-    static TOKEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"__AG_[A-Z0-9_]+__").unwrap());
+    static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
+        #[expect(
+            clippy::expect_used,
+            reason = "compile-time constant regex literal"
+        )]
+        Regex::new(r"__AG_[A-Z0-9_]+__").expect("valid token regex")
+    });
     TOKEN
         .replace_all(template, |cap: &Captures| replacement(&cap[0]))
         .into_owned()
@@ -177,7 +187,10 @@ impl Assets {
                 "__AG_ACCOUNT_CONTEXT__" => ctx.to_string(),
                 "__AG_CLI_QUOTA_AVAILABLE__" => (!cfg!(windows)).to_string(),
                 "__AG_INITIAL_CLI_MODELS__" => models.to_string(),
-                _ => panic!("unknown built-in template token {name}"),
+                _ => {
+                    debug_assert!(false, "unknown built-in template token {name}");
+                    name.to_owned()
+                }
             }
         };
         for part in ORDER {

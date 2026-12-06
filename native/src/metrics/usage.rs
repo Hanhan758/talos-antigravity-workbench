@@ -164,12 +164,14 @@ static PRICING: LazyLock<Vec<Rate>> = LazyLock::new(|| {
         ("o-series", r"(?-u:\b)o[134](?:[\s._-]|$)", 2.0, 0.5, 8.0),
     ]
     .into_iter()
-    .map(|(id, pattern, input, cache, output)| Rate {
-        id,
-        model: Regex::new(&format!("(?i){pattern}")).expect("valid pricing pattern"),
-        input,
-        cache,
-        output,
+    .filter_map(|(id, pattern, input, cache, output)| {
+        Some(Rate {
+            id,
+            model: Regex::new(&format!("(?i){pattern}")).ok()?,
+            input,
+            cache,
+            output,
+        })
     })
     .collect()
 });
@@ -193,9 +195,7 @@ impl Rate {
             if scaled.fract() == 0.5 && usd.mul_add(10_000.0, -scaled) == 0.0 {
                 return scaled.ceil() / 10_000.0;
             }
-            format!("{usd:.4}")
-                .parse::<f64>()
-                .expect("finite dollar amount")
+            format!("{usd:.4}").parse::<f64>().unwrap_or(0.0)
         };
         json!({"rateId":self.id,
             "totalUsd":fixed((input-cache)*self.input + cache*self.cache + output*self.output),

@@ -33,10 +33,12 @@ impl Interrupt {
 
 // 先把两端复制到 4 以上，防止管道原始句柄恰好占用对方需要的目标 fd。
 fn child_fd(pipe: &Pipe) -> io::Result<OwnedFd> {
+    // SAFETY: pipe.as_raw_fd() 为有效已打开的套接字描述符，F_DUPFD_CLOEXEC 仅需整数最小 fd 参数。
     let fd = unsafe { libc::fcntl(pipe.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 5) };
     if fd < 0 {
         return Err(io::Error::last_os_error());
     }
+    // SAFETY: fd 由 fcntl(F_DUPFD_CLOEXEC) 刚刚成功复制且尚未被其他对象接管。
     Ok(unsafe { OwnedFd::from_raw_fd(fd) })
 }
 

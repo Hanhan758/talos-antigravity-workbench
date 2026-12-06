@@ -16,13 +16,16 @@ extern "C" fn signal_handler(_: libc::c_int) {
 
 #[cfg(unix)]
 pub fn install() -> Result<()> {
+    // SAFETY: libc::sigaction 为 C POD 结构体，零初始化后再设置合法字段。
     let mut action: libc::sigaction = unsafe { std::mem::zeroed() };
     action.sa_sigaction = signal_handler as *const () as libc::sighandler_t;
     action.sa_flags = libc::SA_RESTART;
+    // SAFETY: &mut action.sa_mask 指向栈上有效的 sigset_t。
     if unsafe { libc::sigemptyset(&mut action.sa_mask) } != 0 {
         return Err(io::Error::last_os_error().into());
     }
     for sig in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP] {
+        // SAFETY: signal_handler 仅做异步信号安全的原子写，action 已完整初始化。
         if unsafe { libc::sigaction(sig, &action, std::ptr::null_mut()) } != 0 {
             return Err(io::Error::last_os_error().into());
         }
@@ -79,7 +82,9 @@ mod tests {
             #[cfg(unix)]
             {
                 let sig = event.to_string_lossy().parse::<i32>()?;
-                assert_eq!(unsafe { libc::raise(sig) }, 0);
+                // SAFETY: 本测试运行在独立子进程中，install() 已注册信号处理器。
+                let rc = unsafe { libc::raise(sig) };
+                assert_eq!(rc, 0);
             }
             #[cfg(windows)]
             {
