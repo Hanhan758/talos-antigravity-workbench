@@ -35,6 +35,31 @@
   const visible=e=>!!e?.isConnected&&e.getClientRects().length>0&&getComputedStyle(e).visibility!=='hidden';
   const deny='[data-aw-owned],[data-markdown-root],.markdown,.prose,#ag-local-context-card,[contenteditable="true"]';
   let profile=null,hint='',seenNative=false,greeting='',source='',avatarKey='',nativeImage=null,nativeImageSrc='',dirty=false,forget=false;
+  let privacyMasked=(()=>{try{return localStorage.getItem('ag-aw-privacy-masked')==='1';}catch{return false;}})();
+  const privacyLabelRe=/^(?:Hide name and email|隐藏姓名和邮箱)$/i;
+  function setPrivacyMasked(next){
+    const val=!!next;
+    if(val===privacyMasked)return;
+    privacyMasked=val;
+    try{localStorage.setItem('ag-aw-privacy-masked',val?'1':'0');}catch{}
+  }
+  function scanPrivacy(){
+    // 同步 Antigravity 2.38.0+「设置 → 账号 → Hide name and email」隐私开关，避免录屏时侧栏底栏泄露账号信息。
+    const leaves=[...document.querySelectorAll('span,label,p,div,h3,h4')].filter(n=>
+      !n.childElementCount && visible(n) && !n.closest(deny) && privacyLabelRe.test(clean(n.textContent)));
+    for(const leaf of leaves){
+      for(let row=leaf.parentElement;row && row!==document.body;row=row.parentElement){
+        const br=row.getBoundingClientRect();
+        if(br.height>140)break;
+        const sw=row.querySelector('[role="switch"],input[type="checkbox"]');
+        if(sw && !sw.closest(deny)){
+          const checked=sw.matches('input[type="checkbox"]')?!!sw.checked:sw.getAttribute('aria-checked')==='true';
+          setPrivacyMasked(checked);
+          return;
+        }
+      }
+    }
+  }
   function safePic(raw) {
     if(typeof raw!=='string')return '';
     if(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(raw)&&raw.length<=45000)return raw;
@@ -109,16 +134,17 @@
   function render(){
     const isEn = typeof getLang==='function' && getLang()==='en';
     const labelMap = isEn && namesEn ? namesEn : names;
-    const shownName=profile?.name||greeting||(isEn?'Account Settings':'账号设置'),shownEmail=profile?.email||(greeting?hint:'');
+    const shownName=privacyMasked?(isEn?'Account Hidden':'隐私模式'):(profile?.name||greeting||(isEn?'Account Settings':'账号设置'));
+    const shownEmail=privacyMasked?'':(profile?.email||(greeting?hint:''));
     if(name.textContent!==shownName)name.textContent=shownName;
     if(email.textContent!==shownEmail)email.textContent=shownEmail;email.hidden=!shownEmail;
-    const pic=profile?.photo||'';
-    const key=pic||'initial:'+shownName;
+    const pic=privacyMasked?'':(profile?.photo||'');
+    const key=privacyMasked?'privacy-hidden':(pic||'initial:'+shownName);
     if(key!==avatarKey){
       avatarKey=key;avatar.replaceChildren();
       if(pic){const im=node('img');im.alt='';im.referrerPolicy='no-referrer';im.src=pic;
         im.onerror=()=>{if(im.parentElement===avatar)avatar.textContent=Array.from(shownName)[0]||'◉';};avatar.append(im);}
-      else avatar.textContent=(profile||greeting)?Array.from(shownName)[0].toLocaleUpperCase():'◉';
+      else avatar.textContent=(!privacyMasked&&(profile||greeting))?Array.from(shownName)[0].toLocaleUpperCase():'◉';
     }
     open.title=shownName+(isEn?' · Open Settings':' · 打开系统设置');
     toggle.title=cardToggle.title=(isEn?'Switch Theme · ':'切换主题 · ')+labelMap[getMode()];
@@ -129,7 +155,7 @@
     }
     if(!menu.hidden)position();
   }
-  function update(){scanNative();if(!profile)scanGreeting();render();}
+  function update(){scanPrivacy();if(!privacyMasked){scanNative();if(!profile)scanGreeting();}render();}
   function position(){
     if(!visible(anchor)){hide();return;}
     const rect=anchor.getBoundingClientRect();
@@ -164,6 +190,8 @@
     const n=e.target.closest?.('button,[role="menuitem"],a');if(n&&!n.closest(deny)&&/^(Sign out|Switch account|退出登录|切换账号)$/i.test(clean(n.textContent))){
       profile=null;greeting=hint=source='';dirty=false;forget=true;seenNative=false;nativeImage=null;render();
     }
+    const sw=e.target.closest?.('[role="switch"],input[type="checkbox"]');
+    if(sw && !sw.closest(deny)){setTimeout(()=>{scanPrivacy();render();},40);}
   },true);
   menu.addEventListener('keydown',e=>{
     if(e.key==='Escape'){e.preventDefault();e.stopPropagation();hide(true);return;}
@@ -176,6 +204,6 @@
   window.addEventListener('scroll',()=>{if(!menu.hidden)position();},true);
   return {element:box,cardToggle,update,hide,cache,
     take(){if(forget){forget=false;return {clear:true};}if(!dirty||!seenNative)return null;dirty=false;return {profile};},
-    info:()=>({known:!!(profile||greeting),email:!!email.textContent,source,actualImage:!!avatar.querySelector('img')?.naturalWidth,menuOpen:!menu.hidden,
+    info:()=>({known:!!(profile||greeting),email:!!email.textContent,privacyMasked,source,actualImage:!!avatar.querySelector('img')?.naturalWidth,menuOpen:!menu.hidden,
       picker:!menu.hidden?(anchor===cardToggle?'card':'sidebar'):null, logos:menu.querySelectorAll('svg[data-aw-brand]').length})};
 })

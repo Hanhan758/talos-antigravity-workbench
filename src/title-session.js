@@ -19,6 +19,7 @@
   const retired = new Set();
   const retire = id => { named.delete(id); retired.add(id); };
   let draft = null, last = 'watching', handled = 0;
+  const enabled = () => document.documentElement?.dataset?.agAutoNaming !== 'off';
   const bus = new BroadcastChannel('ag-local-new-chat-titles-v1');
 
   const current = () => window.__agNativeRename.currentId();
@@ -51,6 +52,7 @@
     return field && !field.closest(side) ? field : null;
   }
   function capture(target, submitted) {
+    if (!enabled()) return;
     const field = draftField(target);
     if (!field) return;
     const id = current(), record = named.get(id);
@@ -152,6 +154,10 @@
   };
   function probe() {
     const id=current();
+    if (!enabled()) {
+      draft=null;
+      return {activeId:id, currentTracked:false, baseline:undefined, phase:'disabled', handled, awaiting:false, hasRoute:!!id, hasFirst:false, listedBefore:false};
+    }
     if (id && named.has(id)) consider(named.get(id));
     if (draft && draft.sentAt && Date.now()-draft.sentAt>180000) {draft=null; last='draft-expired';}
     if (draft?.message && id && !draft.known.has(id) && !named.has(id)) {

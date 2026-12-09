@@ -33,7 +33,8 @@
     'Marketplace', 'Account', 'Notifications', 'Getting started with Google Antigravity', 'Sign Out',
     'Open Editor Settings', 'Global Permissions', 'New Window', 'Recent Files', 'Terminals', 'Open Workspace Selector',
     'New Conversation in Project','Open Keyboard Shortcuts','Models & Usage','Send Message','Editor Settings',
-    'Get Started','Continue','Sign in with Google','Sign in','Next','Skip','Back','Allow','Cancel','Done']);
+    'Get Started','Continue','Sign in with Google','Sign in','Next','Skip','Back','Allow','Cancel','Done',
+    'Pinned','Customize Sidebar','API Keys']);
   // Track only actual writes of known static English UI labels. Never return page or conversation text.
   const candidates = new Map();
   function noteVisibleLabel(node, english, chinese) {
@@ -189,6 +190,9 @@
     const RE_SEE_ALL = /^See all\s*\((\d+)\)$/i;
     const RE_SHOW_BREAKDOWNS = /^Show\s+(\d+)\s+breakdowns?$/i;
     const RE_SHOW_MORE_SUBAGENTS = /^Show\s+(\d+)\s+more\s+subagents?$/i;
+    const RE_SHOW_N_MORE = /^Show\s+(\d+)\s+more$/i;
+    const RE_SHOWING_N_OF_M = /^Showing\s+(\d+)\s+of\s+(\d+)(?:\s+(files?|items?|results?))?$/i;
+    const RE_FORKED_FROM = /^Forked from\s+(.+)$/i;
     const RE_ZIPPING_FOLDER = /^Zipping\s+(.+?)(?:…|\.\.\.)$/i;
     const RE_PERM_DELETE = /^Permanently delete\s+(.*)\s+including\s+(\d+)\s+active\s+conversations\.?$/i;
     const RE_WORKED_FOR_UPDATES = /^Worked for\s+([<0-9smhd\s]+?)\s*·\s*(\d+)\s+updates?$/i;
@@ -519,6 +523,13 @@
         if (RE_SEE_ALL.test(trimmed)) return raw.replace(RE_SEE_ALL, '查看全部 ($1)');
         if (RE_SHOW_BREAKDOWNS.test(trimmed)) return raw.replace(RE_SHOW_BREAKDOWNS, '展开明细 ($1 项)');
         if (RE_SHOW_MORE_SUBAGENTS.test(trimmed)) return raw.replace(RE_SHOW_MORE_SUBAGENTS, '显示另外 $1 个子代理');
+        if (RE_SHOW_N_MORE.test(trimmed)) return raw.replace(RE_SHOW_N_MORE, '显示更多（$1 项）');
+        const mShowing = trimmed.match(RE_SHOWING_N_OF_M);
+        if (mShowing) {
+          const unitMap = { file: ' 个文件', files: ' 个文件', item: ' 项', items: ' 项', result: ' 条结果', results: ' 条结果' };
+          const unit = mShowing[3] ? (unitMap[mShowing[3].toLowerCase()] || '') : '';
+          return raw.replace(trimmed, () => '已显示 ' + mShowing[1] + ' / ' + mShowing[2] + unit);
+        }
         if (RE_SEARCH_GOOGLE.test(trimmed)) return raw.replace(RE_SEARCH_GOOGLE, (_, q) => '使用 Google 搜索“' + q + '”');
         if (!isInHeaderOrBreadcrumb(contextEl)) {
           const mSearch = trimmed.match(RE_EPHEMERAL_ACTIVE);
@@ -527,6 +538,11 @@
             const out = noun ? EPHEMERAL_VERB_MAP[mSearch[1]] + noun : EPHEMERAL_VERB_MAP[mSearch[1]] + ' ' + mSearch[2];
             return raw.replace(trimmed, () => out);
           }
+        }
+      } else if (firstUpper === 'F') {
+        const mFork = trimmed.match(RE_FORKED_FROM);
+        if (mFork) {
+          return raw.replace(trimmed, () => '分支自 ' + mFork[1].trim());
         }
       } else if (firstUpper === 'P') {
         if (RE_PERM_DELETE.test(trimmed)) {

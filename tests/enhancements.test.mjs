@@ -304,7 +304,8 @@ test('workbench shortcuts match the host platform and leave IME composition alon
     window.top = window;
     vm.runInNewContext(script, {
       window, document, location: new URL('https://127.0.0.1:5050/'), navigator: { platform },
-      MutationObserver: class { observe() {} }, __AG_INITIAL_SNIPPETS__: [], __AG_INITIAL_SEND_SHORTCUT__: 'cmd-enter'
+      MutationObserver: class { observe() {} }, __AG_INITIAL_SNIPPETS__: [], __AG_INITIAL_SEND_SHORTCUT__: 'cmd-enter',
+      __AG_INITIAL_OUTLINE__: 'on', __AG_INITIAL_SNIPPETS_ENABLED__: 'on'
     });
     const press = event => {
       let consumed = false;
@@ -417,9 +418,75 @@ test('model-picker parses efforts, clusters models by base name, and validates p
   const domCatalog = buildCatalog([
     { text: 'Gemini 4 Neon High New', hasSubmenu: false },
     { text: 'Gemini 4 Carbon Medium New', hasSubmenu: true },
-    { text: 'GPT-OSS 120B (Medium)', hasSubmenu: false }
+    { text: 'GPT-OSS 120B (Medium)', hasSubmenu: false },
+    // Antigravity 2.37.0+ 升级提示与 2.39.0 API Key 非模型按钮应被过滤
+    { text: 'Upgrade', hasSubmenu: false },
+    { text: 'Upgrade plan', hasSubmenu: false },
+    { text: 'Get more access', hasSubmenu: false },
+    { text: 'API Keys', hasSubmenu: false },
+    { text: 'Your Plan: Google AI Pro', hasSubmenu: false }
   ], 'dom');
+  assert.equal(domCatalog.length, 3);
   assert.equal(domCatalog[0].efforts.length, 4);
   assert.equal(domCatalog[1].efforts.length, 3);
   assert.equal(domCatalog[2].efforts.length, 1);
+});
+
+test('Antigravity 2.37-2.39 i18n, dynamic banners, privacy sync, and layout compatibility', () => {
+  const dict = JSON.parse(fs.readFileSync(path.join(srcDir, 'i18n.json'), 'utf8'));
+  assert.ok(Object.keys(dict).length >= 1950);
+  assert.equal(dict['Fork in Current Folder'], '在当前文件夹创建分支');
+  assert.equal(dict['Fork in New Git Worktree'], '在新的 Git Worktree 创建分支');
+  assert.equal(dict['Customize Sidebar'], '自定义侧边栏');
+  assert.equal(dict['Pinned'], '置顶');
+  assert.equal(dict['API Keys'], 'API 密钥');
+  assert.equal(dict['Hide name and email'], '隐藏姓名和邮箱');
+  assert.equal(dict['Hide snow'], '隐藏雪花');
+  assert.equal(dict['Same conversation each run'], '每次在同一对话中继续');
+  assert.equal(dict['Move to Project'], '移至项目');
+  assert.equal(dict['Save Image'], '保存图片');
+
+  const locRaw = fs.readFileSync(path.join(srcDir, 'localization.js'), 'utf8');
+  assert.match(locRaw, /RE_FORKED_FROM/);
+  assert.match(locRaw, /RE_SHOW_N_MORE/);
+  assert.match(locRaw, /RE_SHOWING_N_OF_M/);
+
+  const footerRaw = fs.readFileSync(path.join(srcDir, 'account-footer.js'), 'utf8');
+  assert.match(footerRaw, /scanPrivacy/);
+  assert.match(footerRaw, /Hide name and email/);
+  assert.match(footerRaw, /Account Hidden/);
+
+  const appRaw = fs.readFileSync(path.join(srcDir, 'appearance.js'), 'utf8');
+  assert.match(appRaw, /nativeRows\.length>=2 && nativeRows\.length<=18/);
+  assert.match(appRaw, /Context and quota/);
+
+  const layoutRaw = fs.readFileSync(path.join(srcDir, 'workspace-layout.js'), 'utf8');
+  assert.match(layoutRaw, /pinned-section/);
+});
+
+test('modular workbench toggles validate preferences and wire into appearance, extras, naming, and CSS', () => {
+  const pref = require(path.join(srcDir, 'appearance-pref.cjs'));
+  for (const fn of ['validOutline', 'validSnippets', 'validRings', 'validNaming', 'validSnow']) {
+    assert.equal(pref[fn]('on'), true, `${fn} should accept on`);
+    assert.equal(pref[fn]('off'), true, `${fn} should accept off`);
+    assert.equal(pref[fn]('invalid'), false, `${fn} should reject invalid`);
+  }
+
+  const appRaw = fs.readFileSync(path.join(srcDir, 'appearance.js'), 'utf8');
+  assert.match(appRaw, /aw-settings-modules-row/);
+  assert.match(appRaw, /toggleModule/);
+  assert.match(appRaw, /data-ag-hide-rings/);
+  assert.match(appRaw, /data-ag-hide-snow/);
+  assert.match(appRaw, /agAutoNaming/);
+
+  const extrasRaw = fs.readFileSync(path.join(srcDir, 'workbench-extras.js'), 'utf8');
+  assert.match(extrasRaw, /setOutlineEnabled/);
+  assert.match(extrasRaw, /setSnippetsEnabled/);
+
+  const namingRaw = fs.readFileSync(path.join(srcDir, 'title-session.js'), 'utf8');
+  assert.match(namingRaw, /agAutoNaming/);
+
+  const cssRaw = fs.readFileSync(path.join(srcDir, 'appearance.css'), 'utf8');
+  assert.match(cssRaw, /html\[data-ag-hide-rings\]/);
+  assert.match(cssRaw, /html\[data-ag-hide-snow\]/);
 });

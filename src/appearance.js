@@ -1,4 +1,4 @@
-((css, initialCustomCss, initialMode, initialLang, initialQuota, initialFont, initialWidth, initialSend, initialNotify, initialPicker, initialAccount) => {
+((css, initialCustomCss, initialMode, initialLang, initialQuota, initialFont, initialWidth, initialSend, initialNotify, initialPicker, initialAccount, initialOutline, initialSnippetsEnabled, initialRings, initialNaming, initialSnow) => {
   'use strict';
   if (window !== window.top || !document.body || location.protocol !== 'https:' || location.hostname !== '127.0.0.1' ||
       !location.port || typeof window.electronNative?.getZoomLevel !== 'function' ||
@@ -17,6 +17,7 @@
   const sendModifier = /^Win/i.test(navigator.userAgentData?.platform || navigator.platform) ? 'Ctrl' : 'Cmd';
   const validNotify = v => v==='on' || v==='off';
   const validPicker = v => v==='codex' || v==='native';
+  const validToggle = v => v==='on' || v==='off';
   const style = document.createElement('style');
   style.id = 'ag-local-appearance-style';
   style.textContent = css;
@@ -33,7 +34,12 @@
   let currentSend = validSend(initialSend) ? initialSend : 'enter';
   let currentNotify = validNotify(initialNotify) ? initialNotify : 'on';
   let currentPicker = validPicker(initialPicker) ? initialPicker : 'codex';
-  let pending = null, saveError = false, pendingLang = null, langSaveError = false, pendingQuota = null, quotaSaveError = false, pendingFont = null, fontSaveError = false, pendingWidth = null, widthSaveError = false, pendingSend = null, sendSaveError = false, pendingNotify = null, notifySaveError = false, pendingPicker = null, pickerSaveError = false, settingAnchor = null;
+  let currentOutline = validToggle(initialOutline) ? initialOutline : 'on';
+  let currentSnippets = validToggle(initialSnippetsEnabled) ? initialSnippetsEnabled : 'on';
+  let currentRings = validToggle(initialRings) ? initialRings : 'on';
+  let currentNaming = validToggle(initialNaming) ? initialNaming : 'on';
+  let currentSnow = validToggle(initialSnow) ? initialSnow : 'on';
+  let pending = null, saveError = false, pendingLang = null, langSaveError = false, pendingQuota = null, quotaSaveError = false, pendingFont = null, fontSaveError = false, pendingWidth = null, widthSaveError = false, pendingSend = null, sendSaveError = false, pendingNotify = null, notifySaveError = false, pendingPicker = null, pickerSaveError = false, pendingOutline = null, outlineSaveError = false, pendingSnippets = null, snippetsSaveError = false, pendingRings = null, ringsSaveError = false, pendingNaming = null, namingSaveError = false, pendingSnow = null, snowSaveError = false, settingAnchor = null;
   const scheme = matchMedia('(prefers-color-scheme: dark)');
   const shown = el => el?.isConnected && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden';
 
@@ -68,6 +74,18 @@
       root.removeAttribute('data-ag-width');
     } else if (root.dataset.agWidth!==currentWidth) {
       root.dataset.agWidth=currentWidth;
+    }
+    root.toggleAttribute('data-ag-hide-rings', currentRings==='off');
+    root.dataset.agAutoNaming = currentNaming;
+    root.toggleAttribute('data-ag-hide-snow', currentSnow==='off');
+    try {
+      window.__agWorkbenchExtras?.setOutlineEnabled?.(currentOutline!=='off');
+      window.__agWorkbenchExtras?.setSnippetsEnabled?.(currentSnippets!=='off');
+    } catch {}
+    if (currentSnow==='off') {
+      const hideSnowBtn=[...document.querySelectorAll('button,[role="button"]')].find(b=>
+        !b.closest('[data-aw-owned]') && /^(?:Hide snow|隐藏雪花)$/i.test((b.textContent||b.getAttribute('aria-label')||'').trim()) && shown(b));
+      if (hideSnowBtn) { try { hideSnowBtn.click(); } catch {} }
     }
     if(saveError) account.cardToggle.title='外观偏好尚未保存';
   }
@@ -141,6 +159,33 @@
     try { window.__agModelPicker?.setEnabled?.(next === 'codex'); } catch {}
     renderSettingsRows();
     try { window.__agLocalAppearanceChanged?.('picker'); } catch {}
+  }
+  function toggleModule(key) {
+    const flip = v => v==='off' ? 'on' : 'off';
+    if (key==='outline') {
+      currentOutline=flip(currentOutline);
+      pendingOutline={id:crypto.randomUUID(),outline:currentOutline};
+      outlineSaveError=false;
+    } else if (key==='snippets') {
+      currentSnippets=flip(currentSnippets);
+      pendingSnippets={id:crypto.randomUUID(),snippets:currentSnippets};
+      snippetsSaveError=false;
+    } else if (key==='rings') {
+      currentRings=flip(currentRings);
+      pendingRings={id:crypto.randomUUID(),rings:currentRings};
+      ringsSaveError=false;
+    } else if (key==='naming') {
+      currentNaming=flip(currentNaming);
+      pendingNaming={id:crypto.randomUUID(),naming:currentNaming};
+      namingSaveError=false;
+    } else if (key==='snow') {
+      currentSnow=flip(currentSnow);
+      pendingSnow={id:crypto.randomUUID(),snow:currentSnow};
+      snowSaveError=false;
+    } else return;
+    paint();
+    renderSettingsRows();
+    try { window.__agLocalAppearanceChanged?.('module:'+key); } catch {}
   }
   const account=(__AG_ACCOUNT_FOOTER__)({choose,getMode:()=>current,getLang:()=>currentLang,getSettings:()=>layout.settingsTarget(settingAnchor),names,namesEn,initialAccount});
   const side=account.element,cardSlot=document.createElement('span');
@@ -231,6 +276,17 @@
   const sendCtl=makePillRow('aw-settings-send-row',['enter','cmd-enter'],chooseSend);
   const notifyCtl=makePillRow('aw-settings-notify-row',['on','off'],chooseNotify);
   const pickerCtl=makePillRow('aw-settings-picker-row',['codex','native'],choosePicker);
+  const modulesRow=document.createElement('div');
+  modulesRow.id='aw-settings-modules-row';modulesRow.className='aw-settings-row';modulesRow.dataset.awOwned='';
+  const modulesLabel=document.createElement('span');modulesLabel.className='aw-settings-label';
+  const modulesGroup=document.createElement('div');modulesGroup.className='aw-settings-pill aw-settings-modules';modulesGroup.setAttribute('role','group');
+  const moduleButtons=new Map();
+  for(const key of ['outline','snippets','rings','naming','snow']) {
+    const btn=document.createElement('button');btn.type='button';btn.className='aw-settings-pill-btn';
+    btn.dataset.awModule=key;btn.addEventListener('click',()=>toggleModule(key));
+    moduleButtons.set(key,btn);modulesGroup.append(btn);
+  }
+  modulesRow.append(modulesLabel,modulesGroup);
 
   const setText=(el,val)=>{if(el.textContent!==val)el.textContent=val;};
   const setAttr=(el,k,val)=>{if(el.getAttribute(k)!==val)el.setAttribute(k,val);};
@@ -292,6 +348,21 @@
     const pLabel=zh?'模型选择器':'Model Picker';
     setText(pickerCtl.label,pLabel);setAttr(pickerCtl.group,'aria-label',pLabel);
     for(const [c,btn] of pickerCtl.map){setAttr(btn,'aria-checked',String(c===currentPicker));setText(btn,c==='codex'?(zh?'Codex 炫酷':'Codex'):(zh?'原版':'Native'));}
+    const mLabel=zh?'工作台模块':'Workbench Modules';
+    setText(modulesLabel,mLabel);setAttr(modulesGroup,'aria-label',mLabel);
+    const modMeta={
+      outline:{on:currentOutline!=='off',zh:'对话目录',en:'Outline',tipZh:'右侧长对话悬浮圆点目录',tipEn:'Floating turn outline on the right'},
+      snippets:{on:currentSnippets!=='off',zh:'Prompt 抽屉',en:'Snippets',tipZh:'右下角 Prompt 片段按钮与快捷键抽屉',tipEn:'Prompt snippets button and drawer'},
+      rings:{on:currentRings!=='off',zh:'底部三环',en:'Rings',tipZh:'输入框底部状态灯与上下文/额度三环（关闭可仅用官方指示器）',tipEn:'Bottom status dot and context/quota rings'},
+      naming:{on:currentNaming!=='off',zh:'自动命名',en:'Auto Name',tipZh:'新对话自动生成中文规范标题',tipEn:'Auto-name new conversations in Chinese'},
+      snow:{on:currentSnow!=='off',zh:'季节雪花',en:'Snow',tipZh:'保留或记忆关闭官方输入框季节雪花特效',tipEn:'Show or keep hiding seasonal snowfall effect'}
+    };
+    for(const [key,btn] of moduleButtons) {
+      const meta=modMeta[key];
+      setAttr(btn,'aria-pressed',String(meta.on));
+      setText(btn,zh?meta.zh:meta.en);
+      setTitle(btn,(zh?meta.tipZh:meta.tipEn)+' · '+(meta.on?(zh?'已开启':'On'):(zh?'已关闭':'Off')));
+    }
   }
 
   function findAppearanceCard() {
@@ -299,7 +370,7 @@
     const leaves=[...document.querySelectorAll('span,div,p,label,h3,h4')].filter(el=>
       !el.childElementCount && !el.closest(deny) && shown(el));
     const themeLeaves=leaves.filter(el=>/^(Theme|Theme Mode|主题模式)$/i.test((el.textContent||'').trim()));
-    const bottomLeaves=leaves.filter(el=>/^(Font Size|字号|Contrast|对比度)$/i.test((el.textContent||'').trim()));
+    const bottomLeaves=leaves.filter(el=>/^(Font Size|字号|Contrast|对比度|Typeface|字体|Context and quota(?: indicator)?|上下文与额度(?:指示器)?)$/i.test((el.textContent||'').trim()));
     if(!themeLeaves.length || !bottomLeaves.length) return null;
     for(const tLeaf of themeLeaves) {
       for(const bLeaf of bottomLeaves) {
@@ -308,11 +379,11 @@
           if(!p.contains(bLeaf)) continue;
           const direct=el=>{let c=el;while(c&&c.parentElement!==p)c=c.parentElement;return c;};
           const tRow=direct(tLeaf), bRow=direct(bLeaf);
-          if(tRow && bRow && tRow!==bRow && p.children.length>=2 && p.children.length<=12) {
+          const nativeRows=[...p.children].filter(c=>!c.hasAttribute('data-aw-owned'));
+          if(tRow && bRow && tRow!==bRow && nativeRows.length>=2 && nativeRows.length<=18) {
             const rect=p.getBoundingClientRect();
             if(rect.width>=260 && rect.height>=80) {
-              const rows=[...p.children].filter(c=>!c.hasAttribute('data-aw-owned'));
-              return {card:p,themeRow:tRow,lastRow:rows[rows.length-1]||bRow};
+              return {card:p,themeRow:tRow,lastRow:nativeRows[nativeRows.length-1]||bRow};
             }
           }
           break;
@@ -324,7 +395,7 @@
 
   function mountSettingsRows() {
     renderSettingsRows();
-    if(themeRow.isConnected && langRow.isConnected && quotaRow.isConnected && fontRow.isConnected && widthCtl.row.isConnected && sendCtl.row.isConnected && notifyCtl.row.isConnected && pickerCtl.row.isConnected) return;
+    if(themeRow.isConnected && langRow.isConnected && quotaRow.isConnected && fontRow.isConnected && widthCtl.row.isConnected && sendCtl.row.isConnected && notifyCtl.row.isConnected && pickerCtl.row.isConnected && modulesRow.isConnected) return;
     if(!/settings/i.test(location.pathname+location.hash) &&
        !document.querySelector('dialog[open],[role="dialog"],[aria-modal="true"],[data-testid*="settings"],[class~="group/nav-item"]')) return;
     const target=findAppearanceCard();
@@ -333,14 +404,14 @@
     const cs=getComputedStyle(nativeThemeRow);
     const padL=cs.paddingLeft, padR=cs.paddingRight;
     if(padL && padL!=='0px') {
-      for(const r of [themeRow,langRow,quotaRow,fontRow,widthCtl.row,sendCtl.row,notifyCtl.row,pickerCtl.row]) {
+      for(const r of [themeRow,langRow,quotaRow,fontRow,widthCtl.row,sendCtl.row,notifyCtl.row,pickerCtl.row,modulesRow]) {
         r.style.paddingLeft=padL; r.style.paddingRight=padR||padL;
       }
     }
     if(themeRow.parentElement!==card || themeRow.previousElementSibling!==nativeThemeRow) {
       nativeThemeRow.insertAdjacentElement('afterend',themeRow);
     }
-    const chain=[lastRow,langRow,quotaRow,fontRow,widthCtl.row,sendCtl.row,notifyCtl.row,pickerCtl.row];
+    const chain=[lastRow,langRow,quotaRow,fontRow,widthCtl.row,sendCtl.row,notifyCtl.row,pickerCtl.row,modulesRow];
     for(let i=1;i<chain.length;i++) {
       if(chain[i].parentElement!==card || chain[i].previousElementSibling!==chain[i-1]) {
         chain[i-1].insertAdjacentElement('afterend',chain[i]);
@@ -404,7 +475,7 @@
     if(!style.isConnected) document.head.append(style);
   }
   layout.setRefresh(mount);
-  function reconcile(mode,ack=null,failed=false,lang=null,langAck=null,langFailed=false,quota=null,quotaAck=null,quotaFailed=false,font=null,fontAck=null,fontFailed=false,width=null,widthAck=null,widthFailed=false,send=null,sendAck=null,sendFailed=false,notify=null,notifyAck=null,notifyFailed=false,picker=null,pickerAck=null,pickerFailed=false) {
+  function reconcile(mode,ack=null,failed=false,lang=null,langAck=null,langFailed=false,quota=null,quotaAck=null,quotaFailed=false,font=null,fontAck=null,fontFailed=false,width=null,widthAck=null,widthFailed=false,send=null,sendAck=null,sendFailed=false,notify=null,notifyAck=null,notifyFailed=false,picker=null,pickerAck=null,pickerFailed=false,outline=null,outlineAck=null,outlineFailed=false,snippets=null,snippetsAck=null,snippetsFailed=false,rings=null,ringsAck=null,ringsFailed=false,naming=null,namingAck=null,namingFailed=false,snow=null,snowAck=null,snowFailed=false) {
     if(ack && pending?.id===ack) { if(failed) saveError=true; else {pending=null;saveError=false;} }
     if(!pending && valid(mode)) current=mode;
     if(langAck && pendingLang?.id===langAck) { if(langFailed) langSaveError=true; else {pendingLang=null;langSaveError=false;} }
@@ -421,6 +492,16 @@
     if(!pendingNotify && validNotify(notify) && notify!==currentNotify) currentNotify=notify;
     if(pickerAck && pendingPicker?.id===pickerAck) { if(pickerFailed) pickerSaveError=true; else {pendingPicker=null;pickerSaveError=false;} }
     if(!pendingPicker && validPicker(picker) && picker!==currentPicker) { currentPicker=picker; try { window.__agModelPicker?.setEnabled?.(picker === 'codex'); } catch {} }
+    if(outlineAck && pendingOutline?.id===outlineAck) { if(outlineFailed) outlineSaveError=true; else {pendingOutline=null;outlineSaveError=false;} }
+    if(!pendingOutline && validToggle(outline) && outline!==currentOutline) currentOutline=outline;
+    if(snippetsAck && pendingSnippets?.id===snippetsAck) { if(snippetsFailed) snippetsSaveError=true; else {pendingSnippets=null;snippetsSaveError=false;} }
+    if(!pendingSnippets && validToggle(snippets) && snippets!==currentSnippets) currentSnippets=snippets;
+    if(ringsAck && pendingRings?.id===ringsAck) { if(ringsFailed) ringsSaveError=true; else {pendingRings=null;ringsSaveError=false;} }
+    if(!pendingRings && validToggle(rings) && rings!==currentRings) currentRings=rings;
+    if(namingAck && pendingNaming?.id===namingAck) { if(namingFailed) namingSaveError=true; else {pendingNaming=null;namingSaveError=false;} }
+    if(!pendingNaming && validToggle(naming) && naming!==currentNaming) currentNaming=naming;
+    if(snowAck && pendingSnow?.id===snowAck) { if(snowFailed) snowSaveError=true; else {pendingSnow=null;snowSaveError=false;} }
+    if(!pendingSnow && validToggle(snow) && snow!==currentSnow) currentSnow=snow;
     paint(); mount();
   }
   function snapshot() {
@@ -429,7 +510,7 @@
     const composer=document.querySelector('[id="antigravity.agentSidePanelInputBox"]');
     const selector=composer?.querySelector('[data-testid="model-selector-trigger"]');
     const paragraph=[...document.querySelectorAll('[data-markdown-root] p,.prose p,.markdown p')].find(shown);
-    return {mode:current,lang:currentLang,quota:currentQuota,font:currentFont,width:currentWidth,send:currentSend,notify:currentNotify,picker:currentPicker,tone:tone(), pending, pendingLang, pendingQuota, pendingFont, pendingWidth, pendingSend, pendingNotify, pendingPicker, structure:layout.status(), settingsRowHidden:!!settingAnchor?.isConnected && !shown(settingAnchor), settingsInjected:!!(themeRow.isConnected && langRow.isConnected && quotaRow.isConnected && fontRow.isConnected && widthCtl.row.isConnected && sendCtl.row.isConnected && notifyCtl.row.isConnected && pickerCtl.row.isConnected), account:account.info(), sidebar:!!shown(side), cardEntry:!!cardSlot.isConnected,
+    return {mode:current,lang:currentLang,quota:currentQuota,font:currentFont,width:currentWidth,send:currentSend,notify:currentNotify,picker:currentPicker,outline:currentOutline,snippets:currentSnippets,rings:currentRings,naming:currentNaming,snow:currentSnow,tone:tone(), pending, pendingLang, pendingQuota, pendingFont, pendingWidth, pendingSend, pendingNotify, pendingPicker, pendingOutline, pendingSnippets, pendingRings, pendingNaming, pendingSnow, structure:layout.status(), settingsRowHidden:!!settingAnchor?.isConnected && !shown(settingAnchor), settingsInjected:!!(themeRow.isConnected && langRow.isConnected && quotaRow.isConnected && fontRow.isConnected && widthCtl.row.isConnected && sendCtl.row.isConnected && notifyCtl.row.isConnected && pickerCtl.row.isConnected && modulesRow.isConnected), account:account.info(), sidebar:!!shown(side), cardEntry:!!cardSlot.isConnected,
       pageColor:styles.getPropertyValue('--background').trim().slice(0,64),
       sidebarColor:styles.getPropertyValue('--sidebar').trim().slice(0,64),
       composerColor:composer?getComputedStyle(composer).backgroundColor:null,
@@ -441,7 +522,7 @@
   }
   let settingsMountTimer=null;
   const settingsObserver=new MutationObserver(mutations=>{
-    if(settingsMountTimer || (themeRow.isConnected && langRow.isConnected && quotaRow.isConnected && fontRow.isConnected && widthCtl.row.isConnected && sendCtl.row.isConnected && notifyCtl.row.isConnected && pickerCtl.row.isConnected)) return;
+    if(settingsMountTimer || (themeRow.isConnected && langRow.isConnected && quotaRow.isConnected && fontRow.isConnected && widthCtl.row.isConnected && sendCtl.row.isConnected && notifyCtl.row.isConnected && pickerCtl.row.isConnected && modulesRow.isConnected)) return;
     const external=mutations.some(m=>!(m.target instanceof Element && m.target.closest?.('[data-aw-owned]')));
     if(!external) return;
     settingsMountTimer=setTimeout(()=>{settingsMountTimer=null;mountSettingsRows();},140);
@@ -458,4 +539,4 @@
   }
   window.__agLocalAppearance=Object.freeze({reconcile,snapshot,takeProfile:account.take,acceptProfile:account.cache,setCustomCss});
   paint(); mount(); return snapshot();
-})(__AG_APPEARANCE_CSS__,__AG_CUSTOM_CSS__,__AG_INITIAL_APPEARANCE__,__AG_INITIAL_LANG__,__AG_INITIAL_QUOTA__,__AG_INITIAL_FONT__,__AG_INITIAL_WIDTH__,__AG_INITIAL_SEND__,__AG_INITIAL_NOTIFY__,__AG_INITIAL_PICKER__,__AG_ACCOUNT_CONTEXT__)
+})(__AG_APPEARANCE_CSS__,__AG_CUSTOM_CSS__,__AG_INITIAL_APPEARANCE__,__AG_INITIAL_LANG__,__AG_INITIAL_QUOTA__,__AG_INITIAL_FONT__,__AG_INITIAL_WIDTH__,__AG_INITIAL_SEND__,__AG_INITIAL_NOTIFY__,__AG_INITIAL_PICKER__,__AG_ACCOUNT_CONTEXT__,__AG_INITIAL_OUTLINE__,__AG_INITIAL_SNIPPETS_ENABLED__,__AG_INITIAL_RINGS__,__AG_INITIAL_NAMING__,__AG_INITIAL_SNOW__)

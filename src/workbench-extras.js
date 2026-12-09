@@ -1,4 +1,4 @@
-((initialSnippets, initialSendShortcut) => {
+((initialSnippets, initialSendShortcut, initialOutline, initialSnippetsEnabled) => {
   'use strict';
   if (window !== window.top || !document.body || location.protocol !== 'https:' || location.hostname !== '127.0.0.1' ||
       !location.port || typeof window.electronNative?.getZoomLevel !== 'function' ||
@@ -69,6 +69,7 @@
   document.head.append(style);
 
   // 1. 长对话悬浮目录（Outline）
+  let outlineEnabled = initialOutline !== 'off';
   const rail = node('nav');
   rail.id = 'ag-outline-rail';
   rail.dataset.awOwned = '';
@@ -91,6 +92,11 @@
   }
 
   function refreshOutline() {
+    if (!outlineEnabled) {
+      rail.hidden = true;
+      lastOutlineSig = '';
+      return;
+    }
     const turns = collectTurns();
     if (turns.length < 2) {
       rail.hidden = true;
@@ -123,11 +129,13 @@
   }
 
   // 2. 本地 Prompt 片段抽屉
+  let snippetsEnabled = initialSnippetsEnabled !== 'off';
   let snippets = Array.isArray(initialSnippets) ? initialSnippets : [];
   const snBtn = node('button', '', isWindows ? '/' : '⌘/');
   snBtn.id = 'ag-snippet-btn';
   snBtn.type = 'button';
   snBtn.dataset.awOwned = '';
+  snBtn.hidden = !snippetsEnabled;
   snBtn.setAttribute('aria-expanded', 'false');
   snBtn.title = snippetTitle();
   snBtn.setAttribute('aria-keyshortcuts', (isWindows ? 'Control' : 'Meta') + '+Shift+/');
@@ -189,6 +197,11 @@
   }
 
   function toggleDrawer(force) {
+    if (!snippetsEnabled) {
+      drawer.hidden = true;
+      snBtn.setAttribute('aria-expanded', 'false');
+      return;
+    }
     const next = typeof force === 'boolean' ? force : drawer.hidden;
     drawer.hidden = !next;
     snBtn.setAttribute('aria-expanded', String(next));
@@ -217,7 +230,7 @@
   document.addEventListener('keydown', e => {
     if (e.isComposing || e.keyCode === 229) return;
     const primary = isWindows ? e.ctrlKey && !e.metaKey : e.metaKey && !e.ctrlKey;
-    if (primary && !e.altKey && e.shiftKey && (e.code === 'Slash' || e.key === '/' || e.key === '?')) {
+    if (snippetsEnabled && primary && !e.altKey && e.shiftKey && (e.code === 'Slash' || e.key === '/' || e.key === '?')) {
       e.preventDefault();
       e.stopPropagation();
       toggleDrawer();
@@ -276,7 +289,18 @@
       sendMode = next === 'cmd-enter' ? 'cmd-enter' : 'enter';
       return sendMode;
     },
-    getStatus: () => ({ outlineTurns: collectTurns().length, snippetsCount: snippets.length, sendMode })
+    setOutlineEnabled(next) {
+      outlineEnabled = !!next;
+      refreshOutline();
+      return outlineEnabled;
+    },
+    setSnippetsEnabled(next) {
+      snippetsEnabled = !!next;
+      snBtn.hidden = !snippetsEnabled;
+      if (!snippetsEnabled) toggleDrawer(false);
+      return snippetsEnabled;
+    },
+    getStatus: () => ({ outlineTurns: collectTurns().length, snippetsCount: snippets.length, sendMode, outlineEnabled, snippetsEnabled })
   });
   return { mounted: true };
-})(__AG_INITIAL_SNIPPETS__, __AG_INITIAL_SEND_SHORTCUT__)
+})(__AG_INITIAL_SNIPPETS__, __AG_INITIAL_SEND_SHORTCUT__, __AG_INITIAL_OUTLINE__, __AG_INITIAL_SNIPPETS_ENABLED__)

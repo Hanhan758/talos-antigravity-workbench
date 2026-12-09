@@ -84,6 +84,11 @@ const width = setting('ReadingWidth', 'default', ['default', 'focus', 'wide', 'f
 const send = setting('SendShortcut', 'enter', ['enter', 'cmd-enter']);
 const notify = setting('NotifyEnabled', 'on', ['on', 'off']);
 const picker = setting('ModelPicker', 'codex', ['codex', 'native']);
+const outline = setting('OutlineEnabled', 'on', ['on', 'off']);
+const snippets = setting('SnippetsEnabled', 'on', ['on', 'off']);
+const rings = setting('RingsEnabled', 'on', ['on', 'off']);
+const naming = setting('AutoNamingEnabled', 'on', ['on', 'off']);
+const snow = setting('SnowEffect', 'on', ['on', 'off']);
 
 module.exports = {
   get: theme.get, save: theme.save,
@@ -93,5 +98,10 @@ module.exports = {
   getWidth: width.get, saveWidth: width.save, validWidth: width.valid,
   getSend: send.get, saveSend: send.save, validSend: send.valid,
   getNotify: notify.get, saveNotify: notify.save, validNotify: notify.valid,
-  getPicker: picker.get, savePicker: picker.save, validPicker: picker.valid
+  getPicker: picker.get, savePicker: picker.save, validPicker: picker.valid,
+  getOutline: outline.get, saveOutline: outline.save, validOutline: outline.valid,
+  getSnippets: snippets.get, saveSnippets: snippets.save, validSnippets: snippets.valid,
+  getRings: rings.get, saveRings: rings.save, validRings: rings.valid,
+  getNaming: naming.get, saveNaming: naming.save, validNaming: naming.valid,
+  getSnow: snow.get, saveSnow: snow.save, validSnow: snow.valid
 };

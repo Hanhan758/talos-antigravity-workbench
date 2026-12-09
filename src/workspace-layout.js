@@ -213,8 +213,9 @@
   }
   function pins(){
     if(mode!=='codex'){fav.hidden=true;return;}
-    // 上游已有置顶分组时保留其原始行和菜单，避免重复。
-    const heading=[...host.querySelectorAll('h2,h3,h4,button,[role="heading"],span')].find(n=>!n.closest(own+','+rows)&&n.childElementCount===0&&['Pinned','Pinned Conversations','置顶','置顶对话'].includes(txt(n))&&vis(n));
+    // 上游已有置顶分组（含 2.39.0 新版左侧栏 Pinned 分组）时保留其原始行和菜单，避免重复。
+    const heading=host.querySelector('[data-testid*="pinned-section"],[data-testid="pinned-conversations"]') ||
+      [...host.querySelectorAll('h2,h3,h4,button,[role="heading"],span')].find(n=>!n.closest(own+','+rows)&&n.childElementCount===0&&/^(?:Pinned|Pinned Conversations|置顶|置顶对话)(?:\s*\(\d+\)|\s+\d+)?$/i.test(txt(n))&&vis(n));
     if(heading){fav.hidden=true;return;}
     const list=pinned();
     const isEn = window.__agLocalZhControl?.getLang?.() === 'en';

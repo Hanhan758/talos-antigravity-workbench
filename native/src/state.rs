@@ -124,7 +124,7 @@ struct Setting {
     field: &'static str,
     options: &'static [&'static str],
 }
-const SETTINGS: [Setting; 8] = [
+const SETTINGS: [Setting; 13] = [
     Setting {
         key: "WorkspaceAppearance",
         pending: "pending",
@@ -172,6 +172,36 @@ const SETTINGS: [Setting; 8] = [
         pending: "pendingPicker",
         field: "picker",
         options: &["codex", "native"],
+    },
+    Setting {
+        key: "OutlineEnabled",
+        pending: "pendingOutline",
+        field: "outline",
+        options: &["on", "off"],
+    },
+    Setting {
+        key: "SnippetsEnabled",
+        pending: "pendingSnippets",
+        field: "snippets",
+        options: &["on", "off"],
+    },
+    Setting {
+        key: "RingsEnabled",
+        pending: "pendingRings",
+        field: "rings",
+        options: &["on", "off"],
+    },
+    Setting {
+        key: "AutoNamingEnabled",
+        pending: "pendingNaming",
+        field: "naming",
+        options: &["on", "off"],
+    },
+    Setting {
+        key: "SnowEffect",
+        pending: "pendingSnow",
+        field: "snow",
+        options: &["on", "off"],
     },
 ];
 pub struct Preferences {

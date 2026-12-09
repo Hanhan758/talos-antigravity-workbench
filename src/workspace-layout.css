@@ -154,10 +154,14 @@ html[data-ag-appearance="claude"] .aw-home>.aw-home-companion {
   cursor:pointer;transition:background-color .15s ease,color .15s ease,box-shadow .15s ease;
 }
 .aw-settings-pill-btn:hover {color:var(--aw-ink,var(--foreground,inherit))}
-.aw-settings-pill-btn[aria-checked="true"] {
+.aw-settings-pill-btn[aria-checked="true"],
+.aw-settings-pill-btn[aria-pressed="true"] {
   background:var(--aw-panel,var(--card,#fff));
   color:var(--aw-accent,var(--primary,var(--aw-ink,inherit)));
   box-shadow:0 1px 2px rgb(0 0 0 / 10%);
+}
+.aw-settings-modules {
+  flex-wrap:wrap;justify-content:flex-end;gap:4px;border-radius:12px;max-width:72%;
 }
 .aw-settings-pill-btn:focus-visible {outline:2px solid var(--aw-accent,#4285f4);outline-offset:1px}
 .aw-settings-theme-btn svg {width:14px;height:14px;flex:none;display:block;pointer-events:none}

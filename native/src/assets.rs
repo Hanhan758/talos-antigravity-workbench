@@ -184,6 +184,11 @@ impl Assets {
                 "__AG_INITIAL_PICKER__" | "__AG_INITIAL_MODEL_PICKER__" => {
                     json!(prefs.get("picker")).to_string()
                 }
+                "__AG_INITIAL_OUTLINE__" => json!(prefs.get("outline")).to_string(),
+                "__AG_INITIAL_SNIPPETS_ENABLED__" => json!(prefs.get("snippets")).to_string(),
+                "__AG_INITIAL_RINGS__" => json!(prefs.get("rings")).to_string(),
+                "__AG_INITIAL_NAMING__" => json!(prefs.get("naming")).to_string(),
+                "__AG_INITIAL_SNOW__" => json!(prefs.get("snow")).to_string(),
                 "__AG_ACCOUNT_CONTEXT__" => ctx.to_string(),
                 "__AG_CLI_QUOTA_AVAILABLE__" => (!cfg!(windows)).to_string(),
                 "__AG_INITIAL_CLI_MODELS__" => models.to_string(),

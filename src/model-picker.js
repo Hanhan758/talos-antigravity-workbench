@@ -64,7 +64,8 @@
   function parseModelOption(rawText, hasSubmenu = false) {
     let text = clean(rawText);
     if (!text || text.length > 100) return null;
-    if (/^(?:models?|模型|select model|选择模型|orchestrator settings|查看用量|view usage)$/i.test(text)) return null;
+    if (/^(?:models?|模型|select model|选择模型|orchestrator settings|查看用量|view usage|upgrade(?:\s+plan)?|升级套餐|get more access|获取更多额度|manage plan|管理套餐|api\s+keys?|api\s*密钥|configure api key|配置\s*api\s*密钥|learn more|了解更多|pricing|billing)$/i.test(text)) return null;
+    if (/^(?:your plan:|当前套餐[:：]|upgrade to\b|升级至)/i.test(text)) return null;
     text = text.replace(/(?:\s*(?:New|Beta|Preview|Deprecated|Leaving\s*Soon|即将下线|新|推荐|提示|ⓘ|ℹ))+\s*$/gi, '').trim();
     if (!text) return null;
 
@@ -401,10 +402,12 @@
     document.documentElement.setAttribute('data-ag-probing-model', '1');
     try {
       const items = await ensureNativeMenuOpen(trigger);
-      const found = (items || []).map(opt => ({
-        text: clean(opt.textContent),
-        hasSubmenu: !!(opt.getAttribute('aria-haspopup') || opt.querySelector('svg.lucide-chevron-right,[data-icon="chevron-right"]'))
-      })).filter(x => x.text);
+      const found = (items || [])
+        .filter(opt => !opt.disabled && opt.getAttribute('aria-disabled') !== 'true' && !opt.hasAttribute('data-disabled'))
+        .map(opt => ({
+          text: clean(opt.textContent),
+          hasSubmenu: !!(opt.getAttribute('aria-haspopup') || opt.querySelector('svg.lucide-chevron-right,[data-icon="chevron-right"]'))
+        })).filter(x => x.text);
       dismissNativeMenu();
       return found;
     } finally {

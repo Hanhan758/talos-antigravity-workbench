@@ -339,6 +339,11 @@ async function syncAppearance(session,url) {
       .replace('__AG_INITIAL_SEND__',()=>JSON.stringify(appearancePref.getSend()))
       .replace('__AG_INITIAL_NOTIFY__',()=>JSON.stringify(appearancePref.getNotify()))
       .replace('__AG_INITIAL_PICKER__',()=>JSON.stringify(appearancePref.getPicker()))
+      .replace('__AG_INITIAL_OUTLINE__',()=>JSON.stringify(appearancePref.getOutline()))
+      .replace('__AG_INITIAL_SNIPPETS_ENABLED__',()=>JSON.stringify(appearancePref.getSnippets()))
+      .replace('__AG_INITIAL_RINGS__',()=>JSON.stringify(appearancePref.getRings()))
+      .replace('__AG_INITIAL_NAMING__',()=>JSON.stringify(appearancePref.getNaming()))
+      .replace('__AG_INITIAL_SNOW__',()=>JSON.stringify(appearancePref.getSnow()))
       .replace('__AG_ACCOUNT_CONTEXT__',()=>JSON.stringify(displayProfile.context()));
     return evaluate(session,url,`return (${code.trim().replace(/;$/,'')});`);
   }
@@ -377,6 +382,21 @@ async function syncAppearance(session,url) {
   const pickerChoice=read.pendingPicker;
   const validPickerChoice=pickerChoice && typeof pickerChoice.id==='string' && pickerChoice.id.length===36 && appearancePref.validPicker(pickerChoice.picker);
   const pickerOk=!validPickerChoice || appearancePref.savePicker(pickerChoice.picker);
+  const outlineChoice=read.pendingOutline;
+  const validOutlineChoice=outlineChoice && typeof outlineChoice.id==='string' && outlineChoice.id.length===36 && appearancePref.validOutline(outlineChoice.outline);
+  const outlineOk=!validOutlineChoice || appearancePref.saveOutline(outlineChoice.outline);
+  const snippetsChoice=read.pendingSnippets;
+  const validSnippetsChoice=snippetsChoice && typeof snippetsChoice.id==='string' && snippetsChoice.id.length===36 && appearancePref.validSnippets(snippetsChoice.snippets);
+  const snippetsOk=!validSnippetsChoice || appearancePref.saveSnippets(snippetsChoice.snippets);
+  const ringsChoice=read.pendingRings;
+  const validRingsChoice=ringsChoice && typeof ringsChoice.id==='string' && ringsChoice.id.length===36 && appearancePref.validRings(ringsChoice.rings);
+  const ringsOk=!validRingsChoice || appearancePref.saveRings(ringsChoice.rings);
+  const namingChoice=read.pendingNaming;
+  const validNamingChoice=namingChoice && typeof namingChoice.id==='string' && namingChoice.id.length===36 && appearancePref.validNaming(namingChoice.naming);
+  const namingOk=!validNamingChoice || appearancePref.saveNaming(namingChoice.naming);
+  const snowChoice=read.pendingSnow;
+  const validSnowChoice=snowChoice && typeof snowChoice.id==='string' && snowChoice.id.length===36 && appearancePref.validSnow(snowChoice.snow);
+  const snowOk=!validSnowChoice || appearancePref.saveSnow(snowChoice.snow);
   const currentLang=appearancePref.getLang();
   const currentQuota=appearancePref.getQuota();
   const currentFont=appearancePref.getFont();
@@ -384,6 +404,11 @@ async function syncAppearance(session,url) {
   const currentSend=appearancePref.getSend();
   const currentNotify=appearancePref.getNotify();
   const currentPicker=appearancePref.getPicker();
+  const currentOutline=appearancePref.getOutline();
+  const currentSnippets=appearancePref.getSnippets();
+  const currentRings=appearancePref.getRings();
+  const currentNaming=appearancePref.getNaming();
+  const currentSnow=appearancePref.getSnow();
   const args=[
     appearancePref.get(),validChoice ? choice.id : null,!ok,
     currentLang,validLangChoice ? langChoice.id : null,!langOk,
@@ -392,7 +417,12 @@ async function syncAppearance(session,url) {
     currentWidth,validWidthChoice ? widthChoice.id : null,!widthOk,
     currentSend,validSendChoice ? sendChoice.id : null,!sendOk,
     currentNotify,validNotifyChoice ? notifyChoice.id : null,!notifyOk,
-    currentPicker,validPickerChoice ? pickerChoice.id : null,!pickerOk
+    currentPicker,validPickerChoice ? pickerChoice.id : null,!pickerOk,
+    currentOutline,validOutlineChoice ? outlineChoice.id : null,!outlineOk,
+    currentSnippets,validSnippetsChoice ? snippetsChoice.id : null,!snippetsOk,
+    currentRings,validRingsChoice ? ringsChoice.id : null,!ringsOk,
+    currentNaming,validNamingChoice ? namingChoice.id : null,!namingOk,
+    currentSnow,validSnowChoice ? snowChoice.id : null,!snowOk
   ].map(v=>JSON.stringify(v)).join(',');
   return evaluate(session,url,`window.__agLocalZhControl?.setLang(${JSON.stringify(currentLang)});const theme=window.__agLocalAppearance;if(!theme)return null;theme.reconcile(${args});return theme.snapshot();`);
 }
@@ -416,7 +446,9 @@ async function localize(target) {
   if (extrasReady === false) {
     const extrasCode = extrasBaseScript
       .replace('__AG_INITIAL_SNIPPETS__', () => JSON.stringify(currentSnippets))
-      .replace('__AG_INITIAL_SEND_SHORTCUT__', () => JSON.stringify(appearancePref.getSend()));
+      .replace('__AG_INITIAL_SEND_SHORTCUT__', () => JSON.stringify(appearancePref.getSend()))
+      .replace('__AG_INITIAL_OUTLINE__', () => JSON.stringify(appearancePref.getOutline()))
+      .replace('__AG_INITIAL_SNIPPETS_ENABLED__', () => JSON.stringify(appearancePref.getSnippets()));
     await evaluate(session, target.url, `return (${extrasCode});`).catch(() => {});
   }
   const pickerReady = await evaluate(session, target.url, 'return !!window.__agModelPicker;').catch(() => true);
