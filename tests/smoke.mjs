@@ -131,6 +131,8 @@ if (process.platform === 'darwin' && fs.existsSync('/Applications/Antigravity.ap
     execFileSync('/usr/bin/plutil', ['-lint', path.join(resolvedRelApp, 'Contents/Info.plist')], { stdio: 'pipe' });
     const relPlist = fs.readFileSync(path.join(resolvedRelApp, 'Contents/Info.plist'), 'utf8');
     assert.match(relPlist, /Antigravity &amp; &lt;Test&gt;/);
+    assert.ok(relPlist.includes('<key>NSMicrophoneUsageDescription</key>'), 'Info.plist must declare NSMicrophoneUsageDescription for Voice mode/dictation');
+    assert.ok(relPlist.includes('<key>NSAudioCaptureUsageDescription</key>'), 'Info.plist must declare NSAudioCaptureUsageDescription for Voice mode/dictation');
     assert.ok(relPlist.includes(`<string>${fs.realpathSync(resolvedRelRuntime)}</string>`), 'AGWRuntimeDir must be normalized absolute path');
     assert.equal(
       fs.readFileSync(path.join(resolvedRelParent, 'launcher.sha256'), 'utf8'),

@@ -199,7 +199,7 @@ fi
 
 LAUNCHER_HASH="$(
   {
-    printf '%s\n' "$APP_PATH" "$RUNTIME_DIR" "rust-runtime-v1" "$DISPLAY_NAME" "$BUNDLE_ID" "$EXECUTABLE_NAME" "$SIGN_IDENTITY" "$USE_CLANG" "$ICON_FILE" "$ICON_HASH"
+    printf '%s\n' "$APP_PATH" "$RUNTIME_DIR" "rust-runtime-v2" "$DISPLAY_NAME" "$BUNDLE_ID" "$EXECUTABLE_NAME" "$SIGN_IDENTITY" "$USE_CLANG" "$ICON_FILE" "$ICON_HASH"
     [[ -f "$LAUNCHER_SRC" ]] && cat "$LAUNCHER_SRC"
   } | shasum -a 256 | awk '{print $1}'
 )"
@@ -331,6 +331,10 @@ ${ICON_PLIST_ENTRY}
 	<true/>
 	<key>NSDocumentsFolderUsageDescription</key>
 	<string>当你打开位于“文稿”中的项目时，Antigravity 工作台及已配置的项目工具会请求访问。额度查询禁止访问此文件夹。</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>当你使用 Antigravity 语音听写或语音模式时，工作台会请求访问麦克风。</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>当你使用 Antigravity 语音听写或语音模式时，工作台需要音频采集权限。</string>
 </dict>
 </plist>
 EOF
