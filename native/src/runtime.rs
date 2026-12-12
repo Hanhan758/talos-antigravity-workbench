@@ -81,7 +81,7 @@ fn verified_executable(app: &Path, runtime: &Path) -> Result<PathBuf> {
 
 fn local_window(raw: &str) -> bool {
     url::Url::parse(raw).is_ok_and(|u| {
-        u.scheme() == "https"
+        matches!(u.scheme(), "https" | "http")
             && u.host_str() == Some("127.0.0.1")
             && u.port().is_some()
             && u.username().is_empty()
@@ -603,10 +603,13 @@ mod tests {
     #[test]
     fn only_expected_loopback_origins() {
         assert!(local_window("https://127.0.0.1:9876/home"));
+        assert!(local_window("http://127.0.0.1:5000/home"));
         for bad in [
             "https://example.com:9880/",
+            "http://example.com:5000/",
             "https://127.0.0.1/",
-            "http://127.0.0.1:5000",
+            "http://127.0.0.1/",
+            "ftp://127.0.0.1:5000",
             "https://someone@127.0.0.1:5000",
             "https://127.0.0.1.example:9876",
         ] {

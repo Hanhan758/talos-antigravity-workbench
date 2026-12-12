@@ -1,7 +1,7 @@
 ((initialLang) => {
   'use strict';
   const empty = () => ({ applied: false, labels: [] });
-  if (window !== window.top || location.protocol !== 'https:' || location.hostname !== '127.0.0.1' ||
+  if (window !== window.top || (location.protocol !== 'https:' && location.protocol !== 'http:') || location.hostname !== '127.0.0.1' ||
       !location.port || Number(location.port) <= 0 || location.username || location.password ||
       typeof window.electronNative?.getZoomLevel !== 'function' ||
       typeof window.electronNative?.setTitleBarOverlay !== 'function') return empty();

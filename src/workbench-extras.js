@@ -1,6 +1,6 @@
 ((initialSnippets, initialSendShortcut, initialOutline, initialSnippetsEnabled) => {
   'use strict';
-  if (window !== window.top || !document.body || location.protocol !== 'https:' || location.hostname !== '127.0.0.1' ||
+  if (window !== window.top || !document.body || (location.protocol !== 'https:' && location.protocol !== 'http:') || location.hostname !== '127.0.0.1' ||
       !location.port || typeof window.electronNative?.getZoomLevel !== 'function' ||
       typeof window.electronNative?.setTitleBarOverlay !== 'function') return null;
   if (window.__agWorkbenchExtras) return { mounted: true };

@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  if (window.top !== window || location.protocol !== 'https:' || location.hostname !== '127.0.0.1' ||
+  if (window.top !== window || (location.protocol !== 'https:' && location.protocol !== 'http:') || location.hostname !== '127.0.0.1' ||
       !location.port || location.username || location.password ||
       typeof window.electronNative?.getZoomLevel !== 'function' ||
       typeof window.electronNative?.setTitleBarOverlay !== 'function') return null;

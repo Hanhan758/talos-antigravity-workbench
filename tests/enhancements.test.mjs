@@ -469,6 +469,14 @@ test('Antigravity 2.37-2.40 i18n, dynamic banners, privacy sync, and layout comp
   assert.match(appRaw, /nativeRows\.length>=2 && nativeRows\.length<=18/);
   assert.match(appRaw, /Context and quota/);
 
+  // Antigravity 2.40.0 将本地 Hub 窗口来源从 https://127.0.0.1 切换为 http://127.0.0.1，所有页面脚本需同时兼容 http:/https:
+  for (const file of ['appearance.js', 'localization.js', 'model-picker.js', 'native-rename.js', 'panel.js', 'quota.js', 'title-format.js', 'title-session.js', 'workbench-extras.js']) {
+    const code = fs.readFileSync(path.join(srcDir, file), 'utf8');
+    assert.match(code, /location\.protocol !== 'https:' && location\.protocol !== 'http:'/, `${file} must allow http://127.0.0.1 for Antigravity 2.40.0+`);
+  }
+  const launchRaw = fs.readFileSync(path.join(srcDir, 'launch.cjs'), 'utf8');
+  assert.match(launchRaw, /url\.protocol === 'https:' \|\| url\.protocol === 'http:'/);
+
   const layoutRaw = fs.readFileSync(path.join(srcDir, 'workspace-layout.js'), 'utf8');
   assert.match(layoutRaw, /pinned-section/);
 });

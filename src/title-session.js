@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  if (window !== window.top || location.protocol !== 'https:' || location.hostname !== '127.0.0.1' || !location.port ||
+  if (window !== window.top || (location.protocol !== 'https:' && location.protocol !== 'http:') || location.hostname !== '127.0.0.1' || !location.port ||
       location.username || location.password || typeof window.electronNative?.getZoomLevel !== 'function' ||
       typeof window.electronNative?.setTitleBarOverlay !== 'function') return false;
   if (window.__agNewChatNames) return true;

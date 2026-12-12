@@ -164,7 +164,7 @@ receivePipe.on('error', () => {});
 function allowedPage(raw) {
   try {
     const url = new URL(raw);
-    return url.protocol === 'https:' && url.hostname === '127.0.0.1' &&
+    return (url.protocol === 'https:' || url.protocol === 'http:') && url.hostname === '127.0.0.1' &&
       Boolean(url.port) && !url.username && !url.password;
   } catch { return false; }
 }
