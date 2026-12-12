@@ -15,7 +15,7 @@
 ## 核心特性
 
 1. **简体中文 / 英文免重启实时切换（含外置词典与热重载覆写层）**
-   - 1,950+ 词条独立维护在 `src/i18n.json`，覆盖 Antigravity App 2.39.0 主菜单、新版左侧栏与自定义菜单、设置搜索、对话分支（Fork）、个人 Gemini API 密钥、权限预设、Swarm 协作面板及动态额度耗尽/AI 积分提示，智能避让代码块、终端、用户输入与文件路径。
+   - 1,980+ 词条独立维护在 `src/i18n.json`，覆盖 Antigravity App 2.40.0 主菜单、新版左侧栏与内联插件折叠、内置浏览器标签静音、长对话回到顶部、自定义菜单、设置搜索、对话分支（Fork）、个人 Gemini API 密钥、权限预设、Swarm 协作面板及动态额度耗尽/AI 积分提示，智能避让代码块、终端、用户输入与文件路径。
    - 在 **系统设置 → 外观界面** 底部提供原生风格 **`EN` | `中文`** 切换胶囊，点击即时生效并自动记忆；可在工作台的 `user/` 目录放置 `i18n.override.json` 或 `custom.css` 进行个人覆写（升级不覆盖，保存即免重启热重载）。
 2. **三套工作台主题、阅读字体预设与模型选择交互增强（支持浅色 / 深色）**
    - 内置 **Google 原生**、**Claude 风格**、**Codex 风格** 三套视觉主题及工作台侧栏布局，提供 **默认 / 无衬线 / 衬线 / 等宽** 4 档本机阅读字体预设，并优化模型选择器的悬停、展开光环与左侧强调条选中态反馈。
@@ -69,7 +69,7 @@
 
 ## Windows 安装
 
-适用于 Windows 10/11 64 位，已适配 **Antigravity App 2.38.0 / 2.39.0**（原生 Google LLC Authenticode 签名直通校验）并保留对 **2.37.0** x64 / ARM64 安装包的兼容。先安装桌面 **Antigravity App**。在「设置 → 系统 → 系统信息」查看系统类型，选择对应的 x64 或 ARM64 预编译包。包中包含 Rust 可执行文件和 SQLite。[Google 官方下载](https://antigravity.google/download)
+适用于 Windows 10/11 64 位，已适配 **Antigravity App 2.38.0 – 2.40.0**（原生 Google LLC Authenticode 签名直通校验）并保留对 **2.37.0** x64 / ARM64 安装包的兼容。先安装桌面 **Antigravity App**。在「设置 → 系统 → 系统信息」查看系统类型，选择对应的 x64 或 ARM64 预编译包。包中包含 Rust 可执行文件和 SQLite。[Google 官方下载](https://antigravity.google/download)
 
 1. 解压工作台 ZIP，双击根目录的 **`Install-Windows.cmd`**。安装程序会查找官方应用，在当前用户的开始菜单创建入口。
 2. 保存工作并完全退出已打开的 Antigravity，再从开始菜单打开 **TALOS Antigravity Workbench**。

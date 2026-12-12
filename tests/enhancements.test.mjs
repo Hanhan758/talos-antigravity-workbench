@@ -432,9 +432,9 @@ test('model-picker parses efforts, clusters models by base name, and validates p
   assert.equal(domCatalog[2].efforts.length, 1);
 });
 
-test('Antigravity 2.37-2.39 i18n, dynamic banners, privacy sync, and layout compatibility', () => {
+test('Antigravity 2.37-2.40 i18n, dynamic banners, privacy sync, and layout compatibility', () => {
   const dict = JSON.parse(fs.readFileSync(path.join(srcDir, 'i18n.json'), 'utf8'));
-  assert.ok(Object.keys(dict).length >= 1950);
+  assert.ok(Object.keys(dict).length >= 1980);
   assert.equal(dict['Fork in Current Folder'], '在当前文件夹创建分支');
   assert.equal(dict['Fork in New Git Worktree'], '在新的 Git Worktree 创建分支');
   assert.equal(dict['Customize Sidebar'], '自定义侧边栏');
@@ -445,6 +445,15 @@ test('Antigravity 2.37-2.39 i18n, dynamic banners, privacy sync, and layout comp
   assert.equal(dict['Same conversation each run'], '每次在同一对话中继续');
   assert.equal(dict['Move to Project'], '移至项目');
   assert.equal(dict['Save Image'], '保存图片');
+  // Antigravity 2.40.0 新增词条
+  assert.equal(dict['Mute Tab'], '静音标签页');
+  assert.equal(dict['Unmute Tab'], '取消标签页静音');
+  assert.equal(dict['Scroll to top'], '回到顶部');
+  assert.equal(dict['Collapse plugins'], '折叠插件');
+  assert.equal(dict['Review permissions'], '审核权限');
+  assert.equal(dict['Allowed models'], '允许的模型');
+  assert.equal(dict['Banked Resets'], '储备重置');
+  assert.equal(dict['Use reset'], '使用重置');
 
   const locRaw = fs.readFileSync(path.join(srcDir, 'localization.js'), 'utf8');
   assert.match(locRaw, /RE_FORKED_FROM/);
