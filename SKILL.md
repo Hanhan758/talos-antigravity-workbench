@@ -1,7 +1,18 @@
 ---
 name: talos-antigravity-workbench
-description: 在 macOS 或 Windows 上无侵入安装、更新或卸载 TALOS Antigravity 桌面工作台轻量启动器（简体中文/英文实时切换、Google/Claude/Codex 三套主题与布局、三环额度统计、新对话自动命名）。仅用于本机 Antigravity 桌面工作台启动器的安装、更新、验证与卸载；不用于其他操作系统、修改原版 Antigravity.app 或通用插件开发。
+description: 在 macOS 或 Windows 上无侵入安装、更新或卸载 TALOS Antigravity 桌面工作台轻量启动器（简体中文/英文实时切换、Google/Claude/Codex 三套主题与布局、三环额度统计、新对话自动命名）。仅用于本机 Antigravity 桌面工作台启动器的安装、更新、验证与卸载；不用于其他操作系统、修改原版 Antigravity.app 或通用插件开发。 Use when installing, updating, verifying, or uninstalling the local TALOS Antigravity desktop launcher. Do NOT use for modifying the original Antigravity.app or general plugin development.
+license: MIT
+compatibility: Requires macOS (Darwin) or Windows 10/11 x64 with Antigravity installed; optional Rust toolchain for source builds.
 disable-model-invocation: true
+metadata:
+  version: "1.0.0"
+  spec: "agentskills.io/v1"
+  layer: "recipe"
+  recipe_role: "workbench-launcher-lifecycle"
+  synapse:
+    consumes: ["BuildPatch"]
+    produces: ["GateReceipt"]
+    collaborates_with: ["pstack-immunity", "ohmyrust"]
 ---
 
 # TALOS Antigravity 桌面工作台安装指南（Agent Skill）
