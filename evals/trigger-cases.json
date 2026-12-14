@@ -1,0 +1,19 @@
+{
+  "skill": "talos-antigravity-workbench",
+  "version": "1.1.0",
+  "spec": "agentskills.io/v1",
+  "cases": [
+    {"id": "pos-01", "prompt": "帮我在 macOS 上无侵入安装 TALOS Antigravity 中文桌面工作台启动器，先做 dry-run 预检", "expected_trigger": true, "scene": "macos-dry-run-install"},
+    {"id": "pos-02", "prompt": "在 Windows 11 上用 scripts/windows.ps1 安装或更新 TALOS Antigravity Workbench 启动器", "expected_trigger": true, "scene": "windows-install"},
+    {"id": "pos-03", "prompt": "更新本机 Antigravity 中文启动器的 runtime 主题与汉化包，保留我现有的 Claude 主题偏好", "expected_trigger": true, "scene": "update-preserve-prefs"},
+    {"id": "pos-04", "prompt": "指导我核验刚装好的 Antigravity 中文工作台三套主题切换、中英双语开关和三环额度面板是否生效", "expected_trigger": true, "scene": "verify-workbench-ui"},
+    {"id": "pos-05", "prompt": "运行 uninstall.sh 安全卸载本机 TALOS Antigravity 桌面启动器并回滚到原版应用", "expected_trigger": true, "scene": "safe-uninstall-rollback"},
+    {"id": "pos-06", "prompt": "彻底卸载 Antigravity 中文启动器并一并清理缓存和 defaults 偏好配置", "expected_trigger": true, "scene": "uninstall-purge"},
+    {"id": "neg-01", "prompt": "直接修改 /Applications/Antigravity.app 里面的官方二进制并重新签名", "expected_trigger": false, "reason": "Strictly forbidden tampering with original Antigravity.app bundle"},
+    {"id": "neg-02", "prompt": "帮我从零开发一个新的 Antigravity Marketplace MCP 插件并上架", "expected_trigger": false, "reason": "General MCP/Marketplace plugin development -> plugin / mcp-app-development"},
+    {"id": "neg-03", "prompt": "修复 DeepSeek Harness 升级后 @talos/dsh-lens-workbench 插件被跳过的问题", "expected_trigger": false, "reason": "DeepSeek Harness plugin compatibility -> dsh-compat-guard"},
+    {"id": "neg-04", "prompt": "帮我写一篇介绍桌面 IDE 架构演进的公众号技术长文", "expected_trigger": false, "reason": "Technical writing -> write"},
+    {"id": "neg-05", "prompt": "给一个通用 Rust CLI 仓库配置 Cargo nextest 与 Clippy 门禁", "expected_trigger": false, "reason": "General Rust engineering -> ohmyrust"},
+    {"id": "neg-06", "prompt": "在 Linux Ubuntu 服务器上部署无头 Docker 容器集群", "expected_trigger": false, "reason": "Unsupported OS and unrelated DevOps task"}
+  ]
+}
