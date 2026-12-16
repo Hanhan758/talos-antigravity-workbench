@@ -280,56 +280,199 @@ test('native notifications carry Unicode text separately from the platform comma
   assert.equal(sendNotification({ message: '' }, { platform: 'win32', run }), false);
 });
 
-test('workbench shortcuts match the host platform and leave IME composition alone', () => {
+function workbenchFixture(platform, paneSpecs = ['chat']) {
+  const handlers = {};
+  const marks = {
+    chat: '[id="antigravity.agentSidePanelInputBox"]',
+    side: '[data-testid="side-question-tab-composer"]',
+    editor: '[data-lexical-editor="true"]',
+    send: 'button[data-testid="send-button"]'
+  };
+  const actions = [];
+  let range = null;
+  const selection = {
+    get rangeCount() { return range ? 1 : 0; },
+    getRangeAt: () => range,
+    removeAllRanges() { range = null; },
+    addRange(next) { range = next; }
+  };
+  function element(tag, ...attrs) {
+    const events = {};
+    const el = {
+      tag, classes: new Set(attrs), children: [], dataset: {},
+      visible: true, isConnected: true, value: '',
+      append(...children) { for (const child of children) child.parentElement = el; el.children.push(...children); },
+      setAttribute() {},
+      addEventListener(type, fn) { events[type] = fn; },
+      replaceChildren() { el.children.length = 0; },
+      getClientRects() { return el.isConnected && el.visible ? [{}] : []; },
+      contains(child) { return child === el || el.children.some(node => node.contains(child)); },
+      matches(selector) {
+        return selector.split(',').some(s => {
+          if (s === marks.chat + ' ' + marks.editor) {
+            return el.classes.has(marks.editor) && !!el.parentElement?.closest(marks.chat);
+          }
+          if (s === '[contenteditable="true"]:not([data-aw-owned])') return el.classes.has(marks.editor);
+          if (s.endsWith(':not(:disabled)')) return !el.classes.has(':disabled') && el.classes.has(s.slice(0, -15));
+          return el.classes.has(s) || s === '.' + el.className;
+        });
+      },
+      closest(selector) { return el.matches(selector) ? el : el.parentElement?.closest(selector) || null; },
+      querySelectorAll(selector) {
+        return el.children.flatMap(child => [...(child.matches(selector) ? [child] : []), ...child.querySelectorAll(selector)]);
+      },
+      querySelector(selector) { return el.querySelectorAll(selector)[0] || null; },
+      focus() {
+        document.activeElement = el;
+        if (tag === 'input') range = null;
+        handlers.focusin?.({target: el});
+      },
+      click() { events.click?.({target: el, stopPropagation() {}}); },
+      dispatch(type, e) { events[type]?.(e); }
+    };
+    return el;
+  }
+  const document = {
+    head: element('head'), body: element('body'), activeElement: null,
+    createElement: element, getSelection: () => selection,
+    querySelectorAll(selector) { return document.body.querySelectorAll(selector); },
+    querySelector(selector) { return document.body.querySelector(selector); },
+    execCommand(command, _ui, value) {
+      actions.push([command, document.activeElement, value, range?.startOffset]);
+      return true;
+    },
+    addEventListener(type, handler) { handlers[type] = handler; }
+  };
+  const panes = paneSpecs.map((type, i) => {
+    const box = element('section', marks[type]);
+    const editor = element('div', marks.editor);
+    const text = element('span');
+    editor.append(text);
+    const send = element('button', marks.send);
+    send.addEventListener('click', () => actions.push(['send', i]));
+    box.append(editor, send);
+    document.body.append(box);
+    return {box, editor, text, send};
+  });
+  const window = { electronNative: { getZoomLevel() {}, setTitleBarOverlay() {} } };
+  window.top = window;
   const script = fs.readFileSync(path.join(srcDir, 'workbench-extras.js'), 'utf8');
+  vm.runInNewContext(script, {
+    window, document, location: new URL('https://127.0.0.1:5050/'), navigator: { platform },
+    getComputedStyle: () => ({visibility:'visible'}), MutationObserver: class { observe() {} },
+    __AG_INITIAL_SNIPPETS__: [{title:'Note',text:'example'}], __AG_INITIAL_SEND_SHORTCUT__: 'cmd-enter',
+    __AG_INITIAL_OUTLINE__: 'on', __AG_INITIAL_SNIPPETS_ENABLED__: 'on'
+  });
+  const get = id => document.body.children.find(el => el.id === id);
+  const button = get('ag-snippet-btn'), drawer = get('ag-snippet-drawer');
+  const press = event => {
+    let consumed = false;
+    handlers.keydown({
+      key: 'Enter', target: document.activeElement, preventDefault() { consumed = true; },
+      stopImmediatePropagation() {}, stopPropagation() {}, ...event
+    });
+    return consumed;
+  };
+  const focus = (i, offset = 3) => {
+    const {editor, text} = panes[i];
+    editor.focus();
+    range = {startContainer:text, endContainer:text, startOffset:offset, endOffset:offset, cloneRange() { return {...this}; }};
+  };
+  return { document, element, marks, panes, window, button, drawer, press, focus, actions };
+}
+
+test('workbench shortcuts match the host platform and leave IME composition alone', () => {
   for (const [platform, primary, alternate, shortcut] of [
     ['Win32', 'ctrlKey', 'metaKey', 'Ctrl+Shift+/'],
     ['MacIntel', 'metaKey', 'ctrlKey', 'Cmd+Shift+/']
   ]) {
-    let keydown;
-    let sends = 0;
-    let lineBreaks = 0;
-    const mounted = new Map();
-    const element = () => ({
-      dataset: {}, append() {}, setAttribute() {}, addEventListener() {}, replaceChildren() {}, focus() {}
-    });
-    const document = {
-      head: element(), body: { append: el => mounted.set(el.id, el) }, createElement: element,
-      querySelectorAll: () => [],
-      querySelector: selector => selector.startsWith('button[data-testid="send-button"]') ? { click: () => sends++ } : null,
-      execCommand: command => { if (command === 'insertLineBreak') lineBreaks++; },
-      addEventListener(type, handler) { if (type === 'keydown') keydown = handler; }
-    };
-    const window = { electronNative: { getZoomLevel() {}, setTitleBarOverlay() {} } };
-    window.top = window;
-    vm.runInNewContext(script, {
-      window, document, location: new URL('https://127.0.0.1:5050/'), navigator: { platform },
-      MutationObserver: class { observe() {} }, __AG_INITIAL_SNIPPETS__: [], __AG_INITIAL_SEND_SHORTCUT__: 'cmd-enter',
-      __AG_INITIAL_OUTLINE__: 'on', __AG_INITIAL_SNIPPETS_ENABLED__: 'on'
-    });
-    const press = event => {
-      let consumed = false;
-      keydown({
-        key: 'Enter', target: { closest: () => ({}) }, preventDefault() { consumed = true; },
-        stopImmediatePropagation() {}, stopPropagation() {}, ...event
-      });
-      return consumed;
-    };
-    assert.equal(press({ [alternate]: true }), false);
-    assert.equal(press({ [primary]: true, isComposing: true }), false);
-    assert.equal(press({ [primary]: true }), true);
-    assert.equal(sends, 1);
-    assert.equal(press({}), true);
-    assert.equal(lineBreaks, 1);
-    assert.ok(mounted.get('ag-snippet-btn').title.includes(shortcut));
-    const drawer = mounted.get('ag-snippet-drawer');
+    const f = workbenchFixture(platform);
+    f.focus(0);
+    assert.equal(f.press({ [alternate]: true }), false);
+    assert.equal(f.press({ [primary]: true, isComposing: true }), false);
+    assert.equal(f.press({ [primary]: true }), true);
+    assert.deepEqual(f.actions, [['send', 0]]);
+    assert.equal(f.press({}), true);
+    assert.equal(f.actions[1][0], 'insertLineBreak');
+    assert.ok(f.button.title.includes(shortcut));
     const snippetKeys = { key: '?', code: 'Slash', shiftKey: true };
-    assert.equal(press({ ...snippetKeys, [alternate]: true }), false);
-    assert.ok(drawer.hidden);
-    assert.equal(press({ ...snippetKeys, [primary]: true }), true);
-    assert.equal(drawer.hidden, false);
-    window.__agWorkbenchExtras.setSendShortcut('enter');
-    assert.equal(press({}), false);
+    assert.equal(f.press({ ...snippetKeys, [alternate]: true }), false);
+    assert.equal(f.drawer.hidden, true);
+    assert.equal(f.press({ ...snippetKeys, [primary]: true }), true);
+    assert.equal(f.drawer.hidden, false);
+    f.window.__agWorkbenchExtras.setSendShortcut('enter');
+    f.focus(0);
+    assert.equal(f.press({}), false);
+  }
+});
+
+test('send targets only the focused composer, including split and side-question layouts', () => {
+  for (const [platform, key] of [['Win32', 'ctrlKey'], ['MacIntel', 'metaKey']]) {
+    for (const other of ['chat', 'side']) {
+      const f = workbenchFixture(platform, ['chat', other]);
+      f.focus(1);
+      assert.equal(f.press({[key]:true, target:f.panes[1].text}), true);
+      f.focus(0);
+      assert.equal(f.press({[key]:true}), true);
+      assert.deepEqual(f.actions, [['send', 1], ['send', 0]]);
+    }
+  }
+});
+
+test('send does nothing when focus changed or the active composer has ambiguous or disabled controls', () => {
+  const f = workbenchFixture('MacIntel', ['chat', 'chat']);
+  const {box, editor, send} = f.panes[1];
+  f.focus(0);
+  assert.equal(f.press({metaKey:true, target:editor}), true);
+  f.focus(1);
+  send.classes.add(':disabled');
+  f.press({metaKey:true});
+  send.classes.delete(':disabled');
+  f.press({metaKey:true, repeat:true});
+  const extraSend = f.element('button', f.marks.send);
+  box.append(extraSend);
+  f.press({metaKey:true});
+  extraSend.visible = false;
+  box.append(f.element('div', f.marks.editor));
+  f.press({metaKey:true});
+  assert.deepEqual(f.actions, []);
+});
+
+test('prompt snippets restore the intended composer and caret for both keyboard and mouse', () => {
+  for (const [platform, key] of [['Win32', 'ctrlKey'], ['MacIntel', 'metaKey']]) {
+    const f = workbenchFixture(platform, ['chat', 'side']);
+    const editor = f.panes[1].editor;
+    f.focus(1, 3);
+    f.press({[key]:true, key:'?', code:'Slash', shiftKey:true});
+    assert.notEqual(f.document.activeElement, editor);
+    f.drawer.querySelector('.ag-sn-item').click();
+    assert.equal(f.actions[0]?.[1] === editor, true, 'the right editor should receive the snippet');
+    assert.deepEqual(f.actions.map(([cmd,, message, offset]) => [cmd, message, offset]), [['insertText', 'example', 3]]);
+    assert.equal(f.drawer.hidden, true);
+    f.focus(1, 5);
+    let prevented = false;
+    f.button.dispatch('mousedown', {button:0, preventDefault() { prevented = true; }});
+    assert.equal(prevented, true);
+    f.button.click();
+    f.drawer.querySelector('.ag-sn-item').click();
+    assert.deepEqual(f.actions[1], ['insertText', editor, 'example', 5]);
+  }
+});
+
+test('prompt snippets do not fall back when the target is missing, detached or no longer in focus scope', () => {
+  for (const mode of ['unfocused', 'detached', 'changed-focus', 'ambiguous']) {
+    const f = workbenchFixture('MacIntel', ['chat', 'chat']);
+    if (mode !== 'unfocused') f.focus(1);
+    if (mode === 'ambiguous') f.panes[1].box.append(f.element('div', f.marks.editor));
+    f.press({metaKey:true, shiftKey:true, code:'Slash', key:'?'});
+    const item = f.drawer.querySelector('.ag-sn-item');
+    if (mode === 'detached') f.panes[1].editor.isConnected = false;
+    if (mode === 'changed-focus') {
+      f.focus(0);
+      assert.equal(f.drawer.hidden, true);
+    }
+    item.click();
+    assert.deepEqual(f.actions, []);
   }
 });
 

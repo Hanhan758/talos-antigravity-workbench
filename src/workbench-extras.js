@@ -158,14 +158,53 @@
   drawer.append(snHead, snSearch, snList);
   document.body.append(drawer);
 
+  // Never fall back to the first editor or send button in the document.
+  const composerSelector = '[id="antigravity.agentSidePanelInputBox"],[data-testid="side-question-tab-composer"]';
+  const editorSelector = '[data-lexical-editor="true"]';
+  const sendSelector = 'button[data-testid="send-button"],button.agy-send-button';
+  const ownedBy = (box, selector) => [...box.querySelectorAll(selector)]
+    .filter(el => el.closest(composerSelector) === box && vis(el));
+  const asEditor = el => el?.closest?.(editorSelector);
+  function editorBox(editor) {
+    if (!vis(editor) || editor.matches('[contenteditable="false"],[aria-disabled="true"]')) return null;
+    const box = editor.closest(composerSelector);
+    const editors = box && ownedBy(box, editorSelector);
+    return editors?.length === 1 && editors[0] === editor ? box : null;
+  }
+
+  const notice = node('small', 'ag-sn-hint');
+  notice.setAttribute('role', 'status');
+  drawer.append(notice);
+  let snippetTarget = null;
+  const snippetFocusHint = () => isEn()
+    ? 'Put the cursor in the intended chat and reopen the drawer.'
+    : '请将光标放回要编辑的对话，再重新打开抽屉。';
+  function captureSnippetTarget() {
+    const editor = asEditor(document.activeElement);
+    const box = editorBox(editor);
+    const selection = document.getSelection();
+    if (!box || selection?.rangeCount !== 1) return null;
+    const range = selection.getRangeAt(0).cloneRange();
+    const { startContainer, startOffset, endContainer, endOffset } = range;
+    if (!editor.contains(startContainer) || !editor.contains(endContainer)) return null;
+    return { editor, box, range, startContainer, startOffset, endContainer, endOffset };
+  }
+
   function insertIntoComposer(text) {
-    const editor = document.querySelector('[id="antigravity.agentSidePanelInputBox"] [data-lexical-editor="true"]') ||
-      document.querySelector('[contenteditable="true"]:not([data-aw-owned])');
-    if (!editor) return false;
-    editor.focus();
+    if (!snippetTarget) return false;
+    const { editor, box, range, startContainer, startOffset, endContainer, endOffset } = snippetTarget;
+    if (editorBox(editor) !== box) return false;
+    editor.focus({ preventScroll: true });
+    if (asEditor(document.activeElement) !== editor || editorBox(editor) !== box ||
+        range.startContainer !== startContainer || range.endContainer !== endContainer ||
+        range.startOffset !== startOffset || range.endOffset !== endOffset ||
+        !editor.contains(startContainer) || !editor.contains(endContainer)) return false;
     try {
-      document.execCommand('insertText', false, text);
-      return true;
+      const selection = document.getSelection();
+      if (!selection) return false;
+      selection.removeAllRanges();
+      selection.addRange(range);
+      return asEditor(document.activeElement) === editor && document.execCommand('insertText', false, text);
     } catch {
       return false;
     }
@@ -188,9 +227,8 @@
       btn.type = 'button';
       btn.append(node('b', '', s.title), node('small', '', s.text));
       btn.addEventListener('click', () => {
-        drawer.hidden = true;
-        snBtn.setAttribute('aria-expanded', 'false');
-        insertIntoComposer(s.text);
+        if (insertIntoComposer(s.text)) toggleDrawer(false);
+        else notice.textContent = snippetFocusHint();
       });
       snList.append(btn);
     }
@@ -200,18 +238,28 @@
     if (!snippetsEnabled) {
       drawer.hidden = true;
       snBtn.setAttribute('aria-expanded', 'false');
+      snippetTarget = null;
       return;
     }
     const next = typeof force === 'boolean' ? force : drawer.hidden;
+    if (next) snippetTarget = captureSnippetTarget();
+    else snippetTarget = null;
     drawer.hidden = !next;
     snBtn.setAttribute('aria-expanded', String(next));
+    notice.textContent = '';
     if (next) {
+      if (!snippetTarget) notice.textContent = snippetFocusHint();
       snSearch.value = '';
       renderSnippets();
       snSearch.focus();
     }
   }
 
+  // A pointer click on the floating control must not steal the editor's focus
+  // before we remember its caret. Keyboard navigation still follows normal order.
+  snBtn.addEventListener('mousedown', e => {
+    if (e.button === 0 && editorBox(asEditor(document.activeElement))) e.preventDefault();
+  });
   snBtn.addEventListener('click', e => { e.stopPropagation(); toggleDrawer(); });
   snSearch.addEventListener('input', renderSnippets);
   snSearch.addEventListener('keydown', e => {
@@ -223,6 +271,11 @@
   });
   document.addEventListener('pointerdown', e => {
     if (!drawer.hidden && !drawer.contains(e.target) && !snBtn.contains(e.target)) toggleDrawer(false);
+  }, true);
+
+  document.addEventListener('focusin', e => {
+    if (!drawer.hidden && !drawer.contains(e.target) && e.target !== snBtn &&
+        asEditor(e.target) !== snippetTarget?.editor) toggleDrawer(false);
   }, true);
 
   // 3. 使用系统惯用的修饰键，保留已有的 cmd-enter 偏好值。
@@ -237,17 +290,22 @@
       return;
     }
     if (sendMode !== 'cmd-enter') return;
-    const editor = e.target?.closest?.('[id="antigravity.agentSidePanelInputBox"] [data-lexical-editor="true"]');
-    if (!editor || e.key !== 'Enter') return;
+    const editor = asEditor(e.target);
+    if (e.key !== 'Enter' || !editor?.closest(composerSelector)) return;
+    const box = editorBox(editor);
+    const focused = box && asEditor(document.activeElement) === editor;
     if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
       e.preventDefault();
       e.stopImmediatePropagation();
-      try { document.execCommand('insertLineBreak'); } catch {}
+      if (focused) {
+        try { document.execCommand('insertLineBreak'); } catch {}
+      }
     } else if (primary && !e.shiftKey && !e.altKey) {
       e.preventDefault();
       e.stopImmediatePropagation();
-      const sendBtn = document.querySelector('button[data-testid="send-button"]:not(:disabled), button.agy-send-button:not(:disabled)');
-      if (sendBtn) sendBtn.click();
+      if (!focused || e.repeat) return;
+      const buttons = ownedBy(box, sendSelector);
+      if (buttons.length === 1 && !buttons[0].matches(':disabled,[aria-disabled="true"]')) buttons[0].click();
     }
   }, true);
 
