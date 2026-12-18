@@ -417,6 +417,7 @@ test('model-picker parses efforts, clusters models by base name, and validates p
   // DOM 一级菜单兜底：单行模型不会退化成 1 档无滑条，固定括号单档模型保持 1 档
   const domCatalog = buildCatalog([
     { text: 'Gemini 4 Neon High New', hasSubmenu: false },
+    { text: 'Gemini Helium Medium New', hasSubmenu: false },
     { text: 'Gemini 4 Carbon Medium New', hasSubmenu: true },
     { text: 'GPT-OSS 120B (Medium)', hasSubmenu: false },
     // Antigravity 2.37.0+ 升级提示与 2.39.0 API Key 非模型按钮应被过滤
@@ -426,10 +427,25 @@ test('model-picker parses efforts, clusters models by base name, and validates p
     { text: 'API Keys', hasSubmenu: false },
     { text: 'Your Plan: Google AI Pro', hasSubmenu: false }
   ], 'dom');
-  assert.equal(domCatalog.length, 3);
+  assert.equal(domCatalog.length, 4);
   assert.equal(domCatalog[0].efforts.length, 4);
-  assert.equal(domCatalog[1].efforts.length, 3);
-  assert.equal(domCatalog[2].efforts.length, 1);
+  assert.equal(domCatalog[1].efforts.length, 4);
+  assert.equal(domCatalog[2].efforts.length, 3);
+  assert.equal(domCatalog[3].efforts.length, 1);
+
+  // 统一弹窗结构（对齐 Antigravity 2.41.3 截图）
+  assert.match(raw, /cmp-model-list/);
+  assert.match(raw, /cmp-effort-box/);
+  assert.match(raw, /推理等级/);
+  assert.match(raw, /buildOrchestrators/);
+  assert.match(raw, /cmp-foot-btn/);
+  assert.match(raw, /View Usage/);
+
+  // 用量与额度面板防截断双行底栏
+  const panelRaw = fs.readFileSync(path.join(srcDir, 'panel.js'), 'utf8');
+  assert.match(panelRaw, /width:min\(336px,calc\(100vw - 24px\)\)/);
+  assert.match(panelRaw, /ag-quota-row-top/);
+  assert.doesNotMatch(panelRaw, /\.ag-select \{[^}]*max-width:48%/);
 });
 
 test('Antigravity 2.37-2.40 i18n, dynamic banners, privacy sync, and layout compatibility', () => {

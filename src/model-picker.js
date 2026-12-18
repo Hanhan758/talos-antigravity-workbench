@@ -10,8 +10,10 @@
   let applyingSelection = false;
   let pendingSelection = null;
   let open = false;
-  let view = 'effort'; // 'effort' | 'models'
+  let view = 'unified'; // 'unified' | 'orchestrator'
   let catalog = [];
+  let orchestrators = [];
+  let activeOrchestratorIdx = 0;
   let catalogSource = 'none';
   let catalogVersion = 0;
   let activeBase = '';
@@ -114,7 +116,7 @@
         const rawFirst = entry.efforts[0].rawText || '';
         const looksFixedSingle = /\((?:low|medium|high|xhigh)\)/i.test(rawFirst) && !entry.hasSubmenu;
         if (!looksFixedSingle) {
-          const isFourTier = /\b(?:neon|hydrogen)\b/i.test(entry.base) || entry.efforts[0].peak;
+          const isFourTier = /\b(?:neon|helium|hydrogen)\b/i.test(entry.base) || entry.efforts[0].peak;
           const tiers = isFourTier ? STANDARD_TIERS : STANDARD_TIERS.slice(0, 3);
           entry.efforts = tiers.map(t => ({ ...t, rawText: `${entry.base} ${t.en}` }));
         }
@@ -126,9 +128,70 @@
     return out;
   }
 
+  function buildOrchestrators(items) {
+    const out = [];
+    const seen = new Set();
+    for (const item of items) {
+      const raw = typeof item === 'string' ? item : item?.text;
+      const t = clean(raw);
+      if (!t || !/orchestrator/i.test(t)) continue;
+      if (/^orchestrator\s+settings$/i.test(t)) continue;
+      const cleaned = t.replace(/(?:\s*(?:New|Beta|Preview|新|ⓘ|ℹ))+\s*$/gi, '').trim();
+      const m = cleaned.match(/orchestrator\s*[（(]([^()（）]+)[)）]/i);
+      const target = m ? clean(m[1]) : cleaned.replace(/^orchestrator\s*/i, '').trim() || 'Default';
+      const key = target.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ label: target, rawText: t, isNew: /\bnew\b/i.test(t) || /neon/i.test(target) });
+    }
+    return out;
+  }
+
+  function isNewModelName(name) {
+    return /\b(?:neon|helium|orchestrator)\b/i.test(name || '');
+  }
+
+  function tierBadgeText(tier, en) {
+    if (!tier) return '';
+    if (tier.key === 'xhigh') return en ? 'Extra High' : 'Extra High';
+    if (tier.key === 'high') return en ? 'High' : 'High';
+    if (tier.key === 'medium') return en ? 'Medium' : 'Medium';
+    if (tier.key === 'low') return en ? 'Low' : 'Low';
+    return en ? tier.en : tier.zh;
+  }
+
+  function tierShortLabel(tier, en) {
+    if (!tier) return '';
+    if (tier.key === 'xhigh') return 'Extra';
+    if (tier.key === 'high') return en ? 'High' : '高';
+    if (tier.key === 'medium') return en ? 'Medium' : 'Medium';
+    if (tier.key === 'low') return en ? 'Low' : 'Low';
+    return en ? tier.en : tier.zh;
+  }
+
+  function makeProviderIcon(provider) {
+    const wrap = node('span', `cmp-icon cmp-icon-${provider.toLowerCase()}`);
+    wrap.setAttribute('aria-hidden', 'true');
+    const svgNs = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNs, 'svg');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('width', '14');
+    svg.setAttribute('height', '14');
+    if (provider === 'Anthropic') {
+      svg.innerHTML = '<path fill="currentColor" d="M8 1.5l1.1 3.6 3.4-1.5-1.9 3.2L14 8l-3.4 1.2 1.9 3.2-3.4-1.5L8 14.5l-1.1-3.6-3.4 1.5 1.9-3.2L2 8l3.4-1.2-1.9-3.2 3.4 1.5L8 1.5z"/>';
+    } else if (provider === 'Orchestrator') {
+      svg.innerHTML = '<path fill="currentColor" d="M8 2l1.6 4.4L14 8l-4.4 1.6L8 14l-1.6-4.4L2 8l4.4-1.6L8 2z" opacity="0.65"/>';
+    } else {
+      svg.innerHTML = '<path fill="currentColor" d="M8 1.6c.45 3.1 3.3 5.95 6.4 6.4-3.1.45-5.95 3.3-6.4 6.4-.45-3.1-3.3-5.95-6.4-6.4 3.1-.45 5.95-3.3 6.4-6.4z"/>';
+    }
+    wrap.append(svg);
+    return wrap;
+  }
+
   // 若后台通过 agy models（或本地缓存）提供了精确目录，启动即拥有 100% 真实的每个模型精确档位数（1 / 3 / 4 档）
   if (Array.isArray(initialCliModels) && initialCliModels.length >= 2) {
     catalog = buildCatalog(initialCliModels, 'cli');
+    orchestrators = buildOrchestrators(initialCliModels);
     catalogSource = 'cli';
     catalogVersion = 1;
   }
@@ -179,21 +242,60 @@
     @keyframes ag-cmp-drift {0%{left:-4%;opacity:0}8%{opacity:var(--b,1)}92%{opacity:var(--b,1)}100%{left:104%;opacity:0}}
     @keyframes ag-cmp-burst {0%{opacity:0;transform:translate(var(--x0),var(--y0)) scale(.4)}18%{opacity:.95}100%{opacity:0;transform:translate(var(--x1),var(--y1)) scale(.5)}}
     @keyframes ag-cmp-halo {0%{opacity:.55;transform:scale(.24)}100%{opacity:0;transform:scale(1.55)}}
-    #ag-codex-picker-card .cmp-head {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px}
+    #ag-codex-picker-card .cmp-head {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 2px 6px}
+    #ag-codex-picker-card .cmp-title {font-size:13px;font-weight:600;color:var(--cmp-fg);letter-spacing:-.1px}
     #ag-codex-picker-card .cmp-icon-btn {
-      width:28px;height:28px;border-radius:8px;border:0;background:transparent;color:var(--cmp-muted);
-      display:grid;place-items:center;cursor:pointer;padding:0;font-size:15px;transition:background-color .14s ease,color .14s ease
+      width:26px;height:26px;border-radius:7px;border:0;background:transparent;color:var(--cmp-muted);
+      display:grid;place-items:center;cursor:pointer;padding:0;font-size:14px;transition:background-color .14s ease,color .14s ease
     }
     #ag-codex-picker-card .cmp-icon-btn:hover {background:color-mix(in srgb,currentColor 10%,transparent);color:var(--cmp-fg)}
     #ag-codex-picker-card .cmp-icon-btn[aria-pressed="true"] {color:#f59e0b}
+    #ag-codex-picker-card .cmp-model-list {display:grid;gap:2px;max-height:268px;overflow:auto;margin:0 -4px;padding:0 4px}
+    #ag-codex-picker-card .cmp-mrow {
+      display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;box-sizing:border-box;
+      border:0;border-radius:10px;background:transparent;color:var(--cmp-fg);padding:7px 9px;cursor:pointer;
+      font:500 13px/1.35 inherit;text-align:left;transition:background-color .12s ease
+    }
+    #ag-codex-picker-card .cmp-mrow:hover {background:color-mix(in srgb,currentColor 6%,transparent)}
+    #ag-codex-picker-card .cmp-mrow[aria-selected="true"] {background:color-mix(in srgb,currentColor 8%,transparent)}
+    #ag-codex-picker-card .cmp-mrow-left {display:inline-flex;align-items:center;gap:8px;min-width:0;flex:1}
+    #ag-codex-picker-card .cmp-icon {width:16px;height:16px;display:grid;place-items:center;flex:none;color:var(--cmp-muted)}
+    #ag-codex-picker-card .cmp-icon-google {color:#6ea8fe}
+    #ag-codex-picker-card .cmp-icon-anthropic {color:#e08a58}
+    #ag-codex-picker-card .cmp-icon-orchestrator {color:var(--cmp-muted)}
+    #ag-codex-picker-card .cmp-mrow-name {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+    #ag-codex-picker-card .cmp-mrow-tier {font-size:12px;font-weight:600;color:var(--row-ink,var(--cmp-muted));flex:none;white-space:nowrap}
+    #ag-codex-picker-card .cmp-mrow-sub {font-size:12px;color:var(--cmp-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:96px}
+    #ag-codex-picker-card .cmp-new-pill {
+      font-size:10.5px;font-weight:500;line-height:16px;padding:0 6px;border-radius:999px;flex:none;
+      border:1px solid color-mix(in srgb,currentColor 16%,transparent);color:var(--cmp-muted);background:color-mix(in srgb,currentColor 4%,transparent)
+    }
+    #ag-codex-picker-card .cmp-mrow-right {display:inline-flex;align-items:center;gap:6px;flex:none;color:var(--cmp-muted);font-size:13px}
+    #ag-codex-picker-card .cmp-check {color:var(--cmp-fg);font-size:13px;font-weight:650;width:14px;text-align:center}
+    #ag-codex-picker-card .cmp-effort-box {
+      margin-top:10px;padding:10px 12px 11px;border-radius:12px;
+      border:1px solid color-mix(in srgb,#914ef6 30%,var(--cmp-line));
+      background:color-mix(in srgb,var(--cmp-fg) 2.5%,transparent)
+    }
+    #ag-codex-picker-card[data-peak="false"] .cmp-effort-box {border-color:var(--cmp-line)}
+    #ag-codex-picker-card .cmp-effort-head {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+    #ag-codex-picker-card .cmp-effort-label {font-size:12px;font-weight:500;color:var(--cmp-muted)}
+    #ag-codex-picker-card .cmp-effort-value {font-size:12px;font-weight:650;color:var(--cmp-ink);transition:color .2s ease}
+    #ag-codex-picker-card .cmp-foot-btn {
+      display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;box-sizing:border-box;
+      margin-top:8px;padding:8px 6px 2px;border:0;border-top:1px solid var(--cmp-line);border-radius:0;
+      background:transparent;color:var(--cmp-fg);cursor:pointer;font:500 12.5px/1.35 inherit;transition:opacity .12s ease
+    }
+    #ag-codex-picker-card .cmp-foot-btn:hover {opacity:.82}
+    #ag-codex-picker-card .cmp-foot-left {display:inline-flex;align-items:center;gap:7px}
     #ag-codex-picker-card .cmp-effort-title {
-      font-size:19px;font-weight:750;letter-spacing:-.25px;text-align:center;flex:1;
-      color:var(--cmp-ink);transition:color .2s ease
+      font-size:14px;font-weight:650;letter-spacing:-.2px;text-align:center;flex:1;
+      color:var(--cmp-fg)
     }
     #ag-codex-picker-card .cmp-model-btn {
-      display:inline-flex;align-items:center;justify-content:center;gap:5px;margin:0 auto 14px;width:100%;
-      border:0;background:transparent;color:var(--cmp-muted);cursor:pointer;font:500 13px/1.35 inherit;
-      padding:3px 8px;border-radius:8px;transition:background-color .14s ease,color .14s ease
+      display:inline-flex;align-items:center;justify-content:center;gap:5px;margin:4px auto 0;width:100%;
+      border:0;background:transparent;color:var(--cmp-muted);cursor:pointer;font:500 12.5px/1.35 inherit;
+      padding:4px 8px;border-radius:8px;transition:background-color .14s ease,color .14s ease
     }
     #ag-codex-picker-card .cmp-model-btn:hover {background:color-mix(in srgb,currentColor 7%,transparent);color:var(--cmp-fg)}
     /* 逐帧实测 Codex 滑轨：轨道 28px，圆钮 32px（凸出 2px），轻染色未填轨道突出已填进度对比 */
@@ -588,6 +690,7 @@
     activeEffortIdx = Math.max(0, Math.min(effs.length - 1, activeEffortIdx));
     const eff = effs[activeEffortIdx];
     card.replaceChildren();
+    card._setEffortIdx = null;
 
     const applyPalette = tier => {
       card.style.setProperty('--cmp-fill', dark ? tier.fillDark : tier.fillLight);
@@ -596,259 +699,303 @@
     };
     applyPalette(eff);
 
-    if (view === 'effort') {
+    if (view === 'orchestrator' && orchestrators.length) {
       const head = node('div', 'cmp-head');
-      const pinBtn = node('button', 'cmp-icon-btn', '★');
-      pinBtn.type = 'button';
-      const isPinned = quickChips.some(c => c.base === entry.base && c.tierKey === eff.key);
-      pinBtn.setAttribute('aria-pressed', String(isPinned));
-      pinBtn.title = en ? 'Pin to Quick-Switch bar (max 3)' : '收藏至底部快切栏（最多 3 个）';
-      pinBtn.addEventListener('click', () => {
-        if (isPinned) quickChips = quickChips.filter(c => !(c.base === entry.base && c.tierKey === eff.key));
-        else quickChips = [{ base: entry.base, tierKey: eff.key, color: eff.fillLight, zh: eff.zh, en: eff.en }, ...quickChips.filter(c => !(c.base === entry.base && c.tierKey === eff.key))].slice(0, 3);
-        saveChips();
-        renderCard();
-      });
-
-      const title = node('div', 'cmp-effort-title', en ? eff.en : eff.zh);
+      const backBtn = node('button', 'cmp-icon-btn', '‹');
+      backBtn.type = 'button';
+      backBtn.title = en ? 'Back' : '返回模型列表';
+      backBtn.addEventListener('click', () => { view = 'unified'; renderCard(); positionCard(); });
+      const title = node('div', 'cmp-effort-title', 'Orchestrator');
       const nativeBtn = node('button', 'cmp-icon-btn', '↺');
       nativeBtn.type = 'button';
-      nativeBtn.title = en ? 'Open Native Model Menu' : '打开原版模型菜单';
+      nativeBtn.title = en ? 'Open Native Menu' : '打开原版菜单';
       nativeBtn.addEventListener('click', () => {
         closeCard();
         const t = findTrigger();
         if (t) void ensureNativeMenuOpen(t);
       });
-      head.append(pinBtn, title, nativeBtn);
-
-      const modelBtn = node('button', 'cmp-model-btn', `${entry.base}  ›`);
-      modelBtn.type = 'button';
-      modelBtn.title = en ? 'Switch Base Model' : '切换基础模型';
-      modelBtn.addEventListener('click', () => { view = 'models'; renderCard(); positionCard(); });
-
-      card.append(head, modelBtn);
-
-      if (effs.length > 1) {
-        const rail = node('div', 'cmp-rail');
-        const fill = node('div', 'cmp-fill');
-        const sparks = node('div', 'cmp-sparks');
-        for (const sp of SPARKS) {
-          const el = node('span', 'cmp-sp');
-          el.style.top = sp.top;
-          el.style.setProperty('--b', sp.b);
-          el.style.setProperty('--dur', sp.dur);
-          el.style.setProperty('--delay', sp.delay);
-          sparks.append(el);
-        }
-        const dotEls = effs.map((_, i) => {
-          const d = node('span', 'cmp-dot');
-          const tick = effs.length > 1 ? i / (effs.length - 1) : 0;
-          d.style.setProperty('--cmp-tick', String(tick));
-          return d;
+      head.append(backBtn, title, nativeBtn);
+      const list = node('div', 'cmp-model-list');
+      orchestrators.forEach((orch, idx) => {
+        const row = node('button', 'cmp-mrow');
+        row.type = 'button';
+        row.setAttribute('aria-selected', String(idx === activeOrchestratorIdx));
+        const left = node('span', 'cmp-mrow-left');
+        left.append(makeProviderIcon('Orchestrator'), node('span', 'cmp-mrow-name', `Orchestrator · ${orch.label}`));
+        if (orch.isNew) left.append(node('span', 'cmp-new-pill', 'New'));
+        const right = node('span', 'cmp-mrow-right');
+        right.append(node('span', 'cmp-check', idx === activeOrchestratorIdx ? '✓' : ''));
+        row.append(left, right);
+        row.addEventListener('click', () => {
+          activeOrchestratorIdx = idx;
+          statusNote = '';
+          view = 'unified';
+          renderCard();
+          positionCard();
+          void applyNativeSelection(orch.rawText, null);
         });
-        const knob = node('div', 'cmp-knob');
-        // 正确绘制顺序：底轨 -> 填色条 -> 星尘 -> 刻度点（位于填色之上）-> 圆钮
-        rail.append(fill, sparks, ...dotEls, knob);
-
-        const labelRow = node('div', 'cmp-tier-labels');
-        labelRow.style.gridTemplateColumns = `repeat(${effs.length}, 1fr)`;
-        const labelBtns = effs.map((t, i) => {
-          const b = node('button', '', en ? t.en : t.zh);
-          b.type = 'button';
-          b.addEventListener('click', () => {
-            const wasPeak = !!effs[activeEffortIdx]?.peak;
-            activeEffortIdx = i;
-            setPos(i / (effs.length - 1), i, !wasPeak && !!effs[i].peak);
-            void applyNativeSelection(entry.base, effs[i]);
-          });
-          labelRow.append(b);
-          return b;
-        });
-
-        // 连续浮点位置驱动：点击轨道或档位时走平滑过渡，拖动时 1:1 丝滑跟手，松手磁吸目标刻度
-        const setPos = (posFloat, snapIdx, fireBloom = false) => {
-          const clamped = Math.max(0, Math.min(1, posFloat));
-          rail.style.setProperty('--cmp-pos', clamped.toFixed(4));
-          const cur = effs[snapIdx];
-          title.textContent = en ? cur.en : cur.zh;
-          applyPalette(cur);
-          dotEls.forEach((d, i) => d.classList.toggle('passed', i <= snapIdx));
-          labelBtns.forEach((b, i) => b.setAttribute('aria-current', String(i === snapIdx)));
-          if (!cur.peak) rail.querySelector('.cmp-bloom')?.remove();
-          else if (fireBloom) triggerBloom(rail);
-        };
-        card._setEffortIdx = nextIdx => {
-          const wasPeak = !!effs[activeEffortIdx]?.peak;
-          activeEffortIdx = Math.max(0, Math.min(effs.length - 1, nextIdx));
-          setPos(activeEffortIdx / (effs.length - 1), activeEffortIdx, !wasPeak && !!effs[activeEffortIdx].peak);
-        };
-        setPos(activeEffortIdx / (effs.length - 1), activeEffortIdx, false);
-
-        const posFromClientX = cx => {
-          const r = rail.getBoundingClientRect();
-          return Math.max(0, Math.min(1, (cx - r.left - 16) / Math.max(1, r.width - 32)));
-        };
-
-        let gesture = null;
-        const onWinMove = e => {
-          if (!gesture || (gesture.pointerId != null && e.pointerId !== gesture.pointerId)) return;
-          if (!gesture.moved && Math.abs(e.clientX - gesture.downX) > 4) {
-            gesture.moved = true;
-            rail.classList.add('dragging');
-          }
-          if (!gesture.moved) return;
-          const p = posFromClientX(e.clientX);
-          const idx = Math.round(p * (effs.length - 1));
-          const hitPeak = idx !== gesture.lastIdx && !!effs[idx].peak;
-          gesture.lastIdx = idx;
-          setPos(p, idx, hitPeak);
-        };
-        const clearWinListeners = () => {
-          window.removeEventListener('pointermove', onWinMove, true);
-          window.removeEventListener('pointerup', onWinUp, true);
-          window.removeEventListener('pointercancel', onWinCancel, true);
-        };
-        const onWinUp = e => {
-          if (!gesture || (gesture.pointerId != null && e.pointerId !== gesture.pointerId)) return;
-          const g = gesture;
-          gesture = null;
-          clearWinListeners();
-          rail.classList.remove('dragging');
-          const p = Number.isFinite(e.clientX) ? posFromClientX(e.clientX) : g.lastIdx / (effs.length - 1);
-          const idx = Math.round(p * (effs.length - 1));
-          const wasPeak = !!effs[activeEffortIdx]?.peak;
-          activeEffortIdx = idx;
-          setPos(idx / (effs.length - 1), idx, !wasPeak && !!effs[idx].peak);
-          void applyNativeSelection(entry.base, effs[idx]);
-        };
-        const onWinCancel = e => {
-          if (!gesture || (gesture.pointerId != null && e.pointerId !== gesture.pointerId)) return;
-          gesture = null;
-          clearWinListeners();
-          rail.classList.remove('dragging');
-          setPos(activeEffortIdx / (effs.length - 1), activeEffortIdx, false);
-        };
-        rail.addEventListener('pointerdown', e => {
-          if (e.button !== 0) return;
-          e.preventDefault();
-          const r = rail.getBoundingClientRect();
-          const curKnobX = r.left + 16 + (activeEffortIdx / (effs.length - 1)) * Math.max(1, r.width - 32);
-          const grabbedKnob = Math.abs(e.clientX - curKnobX) <= 18;
-          const p = posFromClientX(e.clientX);
-          const idx = Math.round(p * (effs.length - 1));
-          gesture = { pointerId: e.pointerId, downX: e.clientX, moved: grabbedKnob, lastIdx: idx };
-          try { rail.setPointerCapture?.(e.pointerId); } catch {}
-          window.addEventListener('pointermove', onWinMove, true);
-          window.addEventListener('pointerup', onWinUp, true);
-          window.addEventListener('pointercancel', onWinCancel, true);
-          if (grabbedKnob) {
-            // 按住圆钮拖动：立即放大圆钮并关闭宽度过渡，实现 1:1 实时跟手
-            rail.classList.add('dragging');
-            setPos(p, idx, false);
-          } else {
-            // 直接点击轨道目标刻度（无论升高还是回退低档）：保持平滑过渡，让进度条与圆钮丝滑滑过去
-            const wasPeak = !!effs[activeEffortIdx]?.peak;
-            setPos(idx / (effs.length - 1), idx, !wasPeak && !!effs[idx].peak);
-          }
-        });
-        card.append(rail, labelRow);
-      } else {
-        const applyBtn = node('button', 'cmp-model-btn', en ? 'Apply Model' : '确认使用此模型');
-        applyBtn.type = 'button';
-        applyBtn.addEventListener('click', () => void applyNativeSelection(entry.base, null));
-        card.append(applyBtn);
-      }
-
-      card.append(node('div', 'cmp-status', statusNote));
-
-      if (quickChips.length) {
-        const qbar = node('div', 'cmp-quick-bar');
-        for (const item of quickChips.slice(0, 3)) {
-          const chip = node('button', 'cmp-chip');
-          chip.type = 'button';
-          chip.style.setProperty('--chip-c', item.color || '#3a83f7');
-          const shortBase = item.base.replace(/^Gemini\s+/i, 'G').replace(/^Claude\s+/i, '');
-          chip.append(node('span', 'cmp-chip-dot'), node('span', '', `${shortBase} · ${en ? item.en : item.zh}`));
-          chip.addEventListener('click', () => {
-            const targetTier = STANDARD_TIERS.find(t => t.key === item.tierKey) || null;
-            activeBase = item.base;
-            const ent = currentEntry();
-            if (ent && targetTier) {
-              const idx = ent.efforts.findIndex(e => e.key === targetTier.key);
-              if (idx >= 0) activeEffortIdx = idx;
-            }
-            renderCard();
-            void applyNativeSelection(item.base, targetTier);
-          });
-          qbar.append(chip);
-        }
-        card.append(qbar);
-      }
+        list.append(row);
+      });
+      card.append(head, list);
       return;
     }
 
-    // 二级面板：按厂商分组的模型列表 + 搜索
+    // 统一视图（对齐 Antigravity 2.41.3 截图）：Header + 模型列表 + 推理等级滑条 + 查看用量
     const head = node('div', 'cmp-head');
-    const backBtn = node('button', 'cmp-icon-btn', '‹');
-    backBtn.type = 'button';
-    backBtn.title = en ? 'Back' : '返回推理滑条';
-    backBtn.addEventListener('click', () => { view = 'effort'; renderCard(); positionCard(); });
-    const listTitle = node('div', 'cmp-effort-title', en ? 'Select Model' : '切换模型');
-    listTitle.style.color = 'var(--cmp-fg)';
-    listTitle.style.fontSize = '14px';
-    const nativeBtn = node('button', 'cmp-icon-btn', '↺');
+    const title = node('div', 'cmp-title', en ? 'Model' : 'Model');
+    const headActions = node('div', '');
+    headActions.style.display = 'inline-flex';
+    headActions.style.alignItems = 'center';
+    headActions.style.gap = '2px';
+    const isPinned = quickChips.some(c => c.base === entry.base && c.tierKey === eff.key);
+    const pinBtn = node('button', 'cmp-icon-btn', '★');
+    pinBtn.type = 'button';
+    pinBtn.setAttribute('aria-pressed', String(isPinned));
+    pinBtn.title = en ? 'Pin to Quick-Switch bar (max 3)' : '收藏至底部快切栏（最多 3 个）';
+    pinBtn.addEventListener('click', () => {
+      if (isPinned) quickChips = quickChips.filter(c => !(c.base === entry.base && c.tierKey === eff.key));
+      else quickChips = [{ base: entry.base, tierKey: eff.key, color: eff.fillLight, zh: eff.zh, en: eff.en }, ...quickChips.filter(c => !(c.base === entry.base && c.tierKey === eff.key))].slice(0, 3);
+      saveChips();
+      renderCard();
+    });
+    const nativeBtn = node('button', 'cmp-icon-btn', '↻');
     nativeBtn.type = 'button';
-    nativeBtn.title = en ? 'Open Native Menu' : '打开原版菜单';
+    nativeBtn.title = en ? 'Refresh & open native menu' : '刷新并打开原版模型菜单';
     nativeBtn.addEventListener('click', () => {
       closeCard();
       const t = findTrigger();
       if (t) void ensureNativeMenuOpen(t);
     });
-    head.append(backBtn, listTitle, nativeBtn);
+    headActions.append(pinBtn, nativeBtn);
+    head.append(title, headActions);
+    card.append(head);
 
-    const search = node('input', 'cmp-search');
-    search.type = 'search';
-    search.placeholder = en ? 'Search models…' : '搜索模型…';
-    const list = node('div', 'cmp-list');
-
-    const drawList = () => {
-      const q = clean(search.value).toLowerCase();
-      list.replaceChildren();
-      const byProv = new Map();
-      for (const m of catalog) {
-        if (q && !m.base.toLowerCase().includes(q) && !m.provider.toLowerCase().includes(q)) continue;
-        if (!byProv.has(m.provider)) byProv.set(m.provider, []);
-        byProv.get(m.provider).push(m);
+    const list = node('div', 'cmp-model-list');
+    for (const m of catalog) {
+      const isSelected = m.base === entry.base;
+      const rowTier = isSelected ? eff : m.efforts[Math.min(activeEffortIdx, m.efforts.length - 1)] || m.efforts[0];
+      const row = node('button', 'cmp-mrow');
+      row.type = 'button';
+      row.setAttribute('aria-selected', String(isSelected));
+      row.style.setProperty('--row-ink', dark ? rowTier.inkDark : rowTier.inkLight);
+      const left = node('span', 'cmp-mrow-left');
+      left.append(makeProviderIcon(m.provider), node('span', 'cmp-mrow-name', m.base));
+      if (rowTier && m.efforts.length > 1) {
+        left.append(node('span', 'cmp-mrow-tier', tierBadgeText(rowTier, en)));
       }
-      for (const [prov, rows] of byProv) {
-        list.append(node('div', 'cmp-group', prov));
-        for (const m of rows) {
-          const row = node('button', 'cmp-row');
-          row.type = 'button';
-          row.setAttribute('aria-selected', String(m.base === activeBase));
-          const left = node('span', 'cmp-row-left');
-          left.append(node('span', 'cmp-row-name', m.base));
-          if (m.efforts.length > 1) {
-            left.append(node('span', 'cmp-tier-pill', en ? `${m.efforts.length} tiers` : `${m.efforts.length} 档`));
-          }
-          row.append(left, node('span', '', m.base === activeBase ? '✓' : '›'));
-          row.addEventListener('click', () => {
-            activeBase = m.base;
-            activeEffortIdx = Math.min(activeEffortIdx, m.efforts.length - 1);
-            statusNote = '';
-            view = 'effort';
-            renderCard();
-            positionCard();
-            void applyNativeSelection(m.base, m.efforts.length > 1 ? m.efforts[activeEffortIdx] : null);
-          });
-          list.append(row);
+      if (isNewModelName(m.base)) {
+        left.append(node('span', 'cmp-new-pill', 'New'));
+      }
+      const right = node('span', 'cmp-mrow-right');
+      const check = node('span', 'cmp-check', isSelected ? '✓' : '');
+      right.append(check);
+      row.append(left, right);
+      row.addEventListener('click', () => {
+        const nextIdx = Math.min(activeEffortIdx, m.efforts.length - 1);
+        activeBase = m.base;
+        activeEffortIdx = nextIdx;
+        statusNote = '';
+        renderCard();
+        positionCard();
+        void applyNativeSelection(m.base, m.efforts.length > 1 ? m.efforts[nextIdx] : null);
+      });
+      list.append(row);
+    }
+
+    if (orchestrators.length) {
+      const activeOrch = orchestrators[activeOrchestratorIdx] || orchestrators[0];
+      const row = node('button', 'cmp-mrow');
+      row.type = 'button';
+      row.setAttribute('aria-selected', 'false');
+      const left = node('span', 'cmp-mrow-left');
+      left.append(makeProviderIcon('Orchestrator'), node('span', 'cmp-mrow-name', 'Orchestrator'));
+      if (activeOrch?.label) left.append(node('span', 'cmp-mrow-sub', activeOrch.label));
+      if (activeOrch?.isNew) left.append(node('span', 'cmp-new-pill', 'New'));
+      const right = node('span', 'cmp-mrow-right');
+      right.append(node('span', '', '›'));
+      row.append(left, right);
+      row.addEventListener('click', () => {
+        if (orchestrators.length === 1) {
+          void applyNativeSelection(activeOrch.rawText, null);
+        } else {
+          view = 'orchestrator';
+          renderCard();
+          positionCard();
         }
+      });
+      list.append(row);
+    }
+    card.append(list);
+
+    const effortBox = node('div', 'cmp-effort-box');
+    const effortHead = node('div', 'cmp-effort-head');
+    const effortLabel = node('span', 'cmp-effort-label', en ? 'Reasoning Level' : '推理等级');
+    const effortValue = node('span', 'cmp-effort-value', tierShortLabel(eff, en));
+    effortHead.append(effortLabel, effortValue);
+    effortBox.append(effortHead);
+
+    if (effs.length > 1) {
+      const rail = node('div', 'cmp-rail');
+      const fill = node('div', 'cmp-fill');
+      const sparks = node('div', 'cmp-sparks');
+      for (const sp of SPARKS) {
+        const el = node('span', 'cmp-sp');
+        el.style.top = sp.top;
+        el.style.setProperty('--b', sp.b);
+        el.style.setProperty('--dur', sp.dur);
+        el.style.setProperty('--delay', sp.delay);
+        sparks.append(el);
       }
-    };
-    search.addEventListener('input', drawList);
-    drawList();
-    card.append(head, search, list);
-    setTimeout(() => search.focus(), 20);
+      const dotEls = effs.map((_, i) => {
+        const d = node('span', 'cmp-dot');
+        const tick = effs.length > 1 ? i / (effs.length - 1) : 0;
+        d.style.setProperty('--cmp-tick', String(tick));
+        return d;
+      });
+      const knob = node('div', 'cmp-knob');
+      rail.append(fill, sparks, ...dotEls, knob);
+
+      const activeRowTierEl = list.querySelector('.cmp-mrow[aria-selected="true"] .cmp-mrow-tier');
+      const setPos = (posFloat, snapIdx, fireBloom = false) => {
+        const clamped = Math.max(0, Math.min(1, posFloat));
+        rail.style.setProperty('--cmp-pos', clamped.toFixed(4));
+        const cur = effs[snapIdx];
+        effortValue.textContent = tierShortLabel(cur, en);
+        if (activeRowTierEl) {
+          activeRowTierEl.textContent = tierBadgeText(cur, en);
+          activeRowTierEl.closest('.cmp-mrow')?.style.setProperty('--row-ink', dark ? cur.inkDark : cur.inkLight);
+        }
+        applyPalette(cur);
+        dotEls.forEach((d, i) => d.classList.toggle('passed', i <= snapIdx));
+        if (!cur.peak) rail.querySelector('.cmp-bloom')?.remove();
+        else if (fireBloom) triggerBloom(rail);
+      };
+      card._setEffortIdx = nextIdx => {
+        const wasPeak = !!effs[activeEffortIdx]?.peak;
+        activeEffortIdx = Math.max(0, Math.min(effs.length - 1, nextIdx));
+        setPos(activeEffortIdx / (effs.length - 1), activeEffortIdx, !wasPeak && !!effs[activeEffortIdx].peak);
+      };
+      setPos(activeEffortIdx / (effs.length - 1), activeEffortIdx, false);
+
+      const posFromClientX = cx => {
+        const r = rail.getBoundingClientRect();
+        return Math.max(0, Math.min(1, (cx - r.left - 16) / Math.max(1, r.width - 32)));
+      };
+
+      let gesture = null;
+      const onWinMove = e => {
+        if (!gesture || (gesture.pointerId != null && e.pointerId !== gesture.pointerId)) return;
+        if (!gesture.moved && Math.abs(e.clientX - gesture.downX) > 4) {
+          gesture.moved = true;
+          rail.classList.add('dragging');
+        }
+        if (!gesture.moved) return;
+        const p = posFromClientX(e.clientX);
+        const idx = Math.round(p * (effs.length - 1));
+        const hitPeak = idx !== gesture.lastIdx && !!effs[idx].peak;
+        gesture.lastIdx = idx;
+        setPos(p, idx, hitPeak);
+      };
+      const clearWinListeners = () => {
+        window.removeEventListener('pointermove', onWinMove, true);
+        window.removeEventListener('pointerup', onWinUp, true);
+        window.removeEventListener('pointercancel', onWinCancel, true);
+      };
+      const onWinUp = e => {
+        if (!gesture || (gesture.pointerId != null && e.pointerId !== gesture.pointerId)) return;
+        const g = gesture;
+        gesture = null;
+        clearWinListeners();
+        rail.classList.remove('dragging');
+        const p = Number.isFinite(e.clientX) ? posFromClientX(e.clientX) : g.lastIdx / (effs.length - 1);
+        const idx = Math.round(p * (effs.length - 1));
+        const wasPeak = !!effs[activeEffortIdx]?.peak;
+        activeEffortIdx = idx;
+        setPos(idx / (effs.length - 1), idx, !wasPeak && !!effs[idx].peak);
+        void applyNativeSelection(entry.base, effs[idx]);
+      };
+      const onWinCancel = e => {
+        if (!gesture || (gesture.pointerId != null && e.pointerId !== gesture.pointerId)) return;
+        gesture = null;
+        clearWinListeners();
+        rail.classList.remove('dragging');
+        setPos(activeEffortIdx / (effs.length - 1), activeEffortIdx, false);
+      };
+      rail.addEventListener('pointerdown', e => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        const r = rail.getBoundingClientRect();
+        const curKnobX = r.left + 16 + (activeEffortIdx / (effs.length - 1)) * Math.max(1, r.width - 32);
+        const grabbedKnob = Math.abs(e.clientX - curKnobX) <= 18;
+        const p = posFromClientX(e.clientX);
+        const idx = Math.round(p * (effs.length - 1));
+        gesture = { pointerId: e.pointerId, downX: e.clientX, moved: grabbedKnob, lastIdx: idx };
+        try { rail.setPointerCapture?.(e.pointerId); } catch {}
+        window.addEventListener('pointermove', onWinMove, true);
+        window.addEventListener('pointerup', onWinUp, true);
+        window.addEventListener('pointercancel', onWinCancel, true);
+        if (grabbedKnob) {
+          rail.classList.add('dragging');
+          setPos(p, idx, false);
+        } else {
+          const wasPeak = !!effs[activeEffortIdx]?.peak;
+          setPos(idx / (effs.length - 1), idx, !wasPeak && !!effs[idx].peak);
+        }
+      });
+      effortBox.append(rail);
+    } else {
+      const singleNote = node('div', 'cmp-status', en ? 'Single fixed tier for this model' : '该模型为固定单档推理');
+      singleNote.style.marginTop = '2px';
+      effortBox.append(singleNote);
+    }
+    card.append(effortBox);
+
+    if (statusNote) card.append(node('div', 'cmp-status', statusNote));
+
+    if (quickChips.length) {
+      const qbar = node('div', 'cmp-quick-bar');
+      for (const item of quickChips.slice(0, 3)) {
+        const chip = node('button', 'cmp-chip');
+        chip.type = 'button';
+        chip.style.setProperty('--chip-c', item.color || '#3a83f7');
+        const shortBase = item.base.replace(/^Gemini\s+/i, 'G').replace(/^Claude\s+/i, '');
+        chip.append(node('span', 'cmp-chip-dot'), node('span', '', `${shortBase} · ${en ? item.en : item.zh}`));
+        chip.addEventListener('click', () => {
+          const targetTier = STANDARD_TIERS.find(t => t.key === item.tierKey) || null;
+          activeBase = item.base;
+          const ent = currentEntry();
+          if (ent && targetTier) {
+            const idx = ent.efforts.findIndex(e => e.key === targetTier.key);
+            if (idx >= 0) activeEffortIdx = idx;
+          }
+          renderCard();
+          void applyNativeSelection(item.base, targetTier);
+        });
+        qbar.append(chip);
+      }
+      card.append(qbar);
+    }
+
+    const usageBtn = node('button', 'cmp-foot-btn');
+    usageBtn.type = 'button';
+    const usageLeft = node('span', 'cmp-foot-left');
+    const gaugeSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    gaugeSvg.setAttribute('viewBox', '0 0 16 16');
+    gaugeSvg.setAttribute('width', '14');
+    gaugeSvg.setAttribute('height', '14');
+    gaugeSvg.setAttribute('aria-hidden', 'true');
+    gaugeSvg.innerHTML = '<path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" d="M2.5 11.5a6 6 0 1 1 11 0M8 8l2.8-2.4"/>';
+    usageLeft.append(gaugeSvg, node('span', '', en ? 'View Usage' : 'View Usage'));
+    usageBtn.append(usageLeft, node('span', '', '›'));
+    usageBtn.addEventListener('click', () => {
+      closeCard();
+      const trigger = document.getElementById('ag-local-context-trigger');
+      if (trigger) {
+        if (trigger.getAttribute('aria-expanded') !== 'true') trigger.click();
+        setTimeout(() => document.querySelector('#ag-local-context-card [data-ag-tab="quota"]')?.click(), 30);
+      }
+    });
+    card.append(usageBtn);
   }
 
   async function openForTrigger(trigger) {
@@ -856,6 +1003,7 @@
     if (!catalog.length) {
       const items = await probeNativeCatalog(trigger);
       catalog = buildCatalog(items, 'dom');
+      orchestrators = buildOrchestrators(items);
       catalogSource = 'dom';
     }
     if (catalog.length < 2) {
@@ -875,7 +1023,7 @@
     const rgb = getComputedStyle(trigger).color.match(/[\d.]+/g)?.slice(0, 3).map(Number);
     card.dataset.theme = rgb?.length === 3 && rgb[0] * 0.21 + rgb[1] * 0.72 + rgb[2] * 0.07 > 145 ? 'dark' : 'light';
     statusNote = '';
-    view = 'effort';
+    view = 'unified';
     open = true;
     document.documentElement.setAttribute('data-ag-codex-picker-open', '1');
     card.hidden = false;
@@ -910,7 +1058,7 @@
   document.addEventListener('keydown', e => {
     if (!open || applyingSelection) return;
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeCard(); return; }
-    if (view === 'effort') {
+    if (view === 'unified') {
       const entry = currentEntry();
       if (!entry || entry.efforts.length <= 1) return;
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') {
@@ -937,6 +1085,7 @@
         const nextCatalog = buildCatalog(items, source);
         const nextSig = JSON.stringify(nextCatalog.map(m => [m.base, m.efforts.map(e => e.key)]));
         catalog = nextCatalog;
+        orchestrators = buildOrchestrators(items);
         catalogSource = source;
         catalogVersion = version;
         const matched = catalog.find(m => m.base.toLowerCase() === activeBase.toLowerCase());
