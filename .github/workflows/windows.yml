@@ -41,8 +41,10 @@ jobs:
       - if: matrix.target != 'x86_64-apple-darwin'
         run: cargo +stable test --locked --manifest-path native/Cargo.toml --target ${{ matrix.target }}
       - run: cargo +stable build --locked --release --manifest-path native/Cargo.toml --target ${{ matrix.target }}
-      - if: matrix.target != 'x86_64-apple-darwin'
+      - if: runner.os == 'Windows'
         run: npm test
+      - if: matrix.target == 'aarch64-apple-darwin'
+        run: python evals/run_all_tests.py
       - name: Package native installer
         run: python scripts/package-native.py --target ${{ matrix.target }} --binary native/target/${{ matrix.target }}/release/${{ matrix.binary }} --output "dist/TALOS-Antigravity-Workbench-${{ matrix.target }}.zip"
       - name: Launch the packaged Windows workbench with the official desktop app
@@ -82,33 +84,25 @@ jobs:
           Start-Process -FilePath $link
           & $python scripts/check-native-smoke.py (Join-Path $env:LOCALAPPDATA 'talos-antigravity-workbench\cache\status.json') --after $started
           if ($LASTEXITCODE) { throw 'Windows desktop smoke test failed' }
-      - name: Launch the packaged macOS workbench with the official desktop app
-        if: github.event_name == 'workflow_dispatch' && matrix.target == 'aarch64-apple-darwin'
-        shell: bash
-        run: |
-          set -euo pipefail
-          url='https://storage.googleapis.com/antigravity-public/antigravity-hub/2.37.0-6712985268387840/darwin-arm/Antigravity.dmg'
-          dmg="$RUNNER_TEMP/Antigravity.dmg"
-          mount="$RUNNER_TEMP/official-volume"
-          app="$RUNNER_TEMP/official desktop/Antigravity.app"
-          kit="$RUNNER_TEMP/TALOS 工作台"
-          wrapper="$RUNNER_TEMP/installed/TALOS Workbench.app"
-          runtime="$RUNNER_TEMP/installed/support/runtime"
-          curl --fail --location --retry 3 --silent --show-error --output "$dmg" "$url"
-          mkdir -p "$mount" "$(dirname "$app")" "$kit"
-          hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$dmg"
-          trap 'hdiutil detach "$mount" >/dev/null || true' EXIT
-          ditto "$mount/Antigravity.app" "$app"
-          ditto -x -k 'dist/TALOS-Antigravity-Workbench-aarch64-apple-darwin.zip' "$kit"
-          python="$(command -v python)"
-          export PATH=/usr/bin:/bin:/usr/sbin:/sbin
-          if command -v node; then echo "Node must be absent from the installation PATH" >&2; exit 1; fi
-          bash "$kit/scripts/install.sh" --app "$app" --dest "$wrapper" --runtime "$runtime"
-          /usr/bin/codesign --verify --deep --strict "$wrapper"
-          touch "$RUNNER_TEMP/desktop-start"
-          /usr/bin/open "$wrapper"
-          "$python" scripts/check-native-smoke.py "$HOME/Library/Caches/antigravity-local-zh/status.json" --after "$RUNNER_TEMP/desktop-start"
       - uses: actions/upload-artifact@v7
         with:
           name: TALOS-Antigravity-Workbench-${{ matrix.target }}
           path: dist/*.zip
+      - name: Launch the candidate with signed Antigravity 2.42.0
+        id: macos242
+        if: github.event_name == 'workflow_dispatch' && matrix.target == 'aarch64-apple-darwin'
+        run: python scripts/verify-macos-242.py candidate --package dist/TALOS-Antigravity-Workbench-aarch64-apple-darwin.zip
+      - name: Exercise visible controls in the official 2.42.0 window
+        if: github.event_name == 'workflow_dispatch' && matrix.target == 'aarch64-apple-darwin'
+        run: /usr/bin/swift scripts/check-macos-controls.swift "${{ steps.macos242.outputs.status }}" "${{ steps.macos242.outputs.marker }}" "${{ steps.macos242.outputs.app }}"
+
+  baseline-macos-242:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Reproduce issue 3 with the published v1.0.0 Apple Silicon ZIP
+        run: python scripts/verify-macos-242.py baseline

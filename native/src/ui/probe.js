@@ -21,6 +21,15 @@ return {
     const style = document.getElementById('ag-local-appearance-style');
     return style?.isConnected === true && style.sheet?.cssRules.length > 0;
   }) === true,
+  renderedTheme: inspect(() => {
+    const root = document.documentElement;
+    const attr = root.getAttribute('data-ag-appearance');
+    const css = window.getComputedStyle(root);
+    const theme = css.getPropertyValue('--aw-rendered-theme').trim();
+    const accent = css.getPropertyValue('--aw-accent').trim();
+    if (attr === null && !theme && !accent) return 'google';
+    return (attr === 'claude' || attr === 'codex') && attr === theme && accent ? attr : null;
+  }),
   appearance: inspect(() => window.__agLocalAppearance?.snapshot()),
   naming: inspect(() => window.__agNewChatNames?.collect()),
   quotaIntent: inspect(() => window.__agQuotaSummary?.takeRequest(panel?.mounted === true && panel?.pageVisible === true)),

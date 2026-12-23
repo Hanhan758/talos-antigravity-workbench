@@ -1,5 +1,6 @@
 /* 两套外观只在启动器设置的属性存在时生效。Google 档不覆盖工作台。 */
 html[data-ag-appearance=claude] {
+  --aw-rendered-theme: claude;
   --aw-canvas:#fff; --aw-side:#fbfbfb; --aw-panel:#fff; --aw-tray:#f7f5f1; --aw-stat-surface:#fffcf8;
   --aw-ink:#212121; --aw-soft:#68645e; --aw-line:#e4e0d9; --aw-selected:#f1eee9;
   --aw-accent:#b45e40; --aw-fill:#d68f70; --aw-on:#fff; --aw-cache:#42785d; --aw-output:#866490;
@@ -17,6 +18,7 @@ html[data-ag-appearance=claude][data-ag-tone=dark] {
   --aw-think:#e2adbb; --aw-delay:#d4af7c; --aw-speed:#93c7ce; --aw-track:#463a32; --aw-user:#38342e;
 }
 html[data-ag-appearance=codex] {
+  --aw-rendered-theme: codex;
   --aw-canvas:#fff; --aw-side:#fdfdfd; --aw-panel:#fff; --aw-tray:#f6f6f6; --aw-stat-surface:#fafbfc;
   --aw-ink:#2b2f35; --aw-soft:#5d6165; --aw-line:#e3e4e6; --aw-selected:#eeeeef;
   --aw-accent:#245caa; --aw-fill:#3579c8; --aw-on:#fff; --aw-cache:#367866; --aw-output:#715b9f;
