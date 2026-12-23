@@ -143,7 +143,7 @@ static PRICING: LazyLock<Vec<Rate>> = LazyLock::new(|| {
     [
         (
             "gemini-pro",
-            r"gemini[\s._-]*(?:2\.5|3|4)[\s._-]*(?:pro|neon|ultra)",
+            r"(?:gemini(?:[\s._-]*(?:2\.5|3(?:\.\d+)?|4))?[\s._-]*(?:pro|neon|carbon|ultra)|(?-u:\b)orchestrator(?-u:\b))",
             1.25,
             0.3125,
             10.0,
@@ -155,7 +155,13 @@ static PRICING: LazyLock<Vec<Rate>> = LazyLock::new(|| {
             0.01875,
             0.3,
         ),
-        ("gemini-flash", r"gemini.*flash", 0.15, 0.0375, 0.6),
+        (
+            "gemini-flash",
+            r"gemini.*(?:flash|helium|hydrogen)",
+            0.15,
+            0.0375,
+            0.6,
+        ),
         ("claude-opus", r"claude.*opus", 15.0, 1.5, 75.0),
         ("claude-sonnet", r"claude.*sonnet", 3.0, 0.3, 15.0),
         ("claude-haiku", r"claude.*haiku", 0.8, 0.08, 4.0),

@@ -2,9 +2,9 @@
 
 // 纯本地参考单价表（USD / 1M tokens），零外部联网；仅用于等效 API 成本估算参考。
 const PRICING_TABLE = [
-  { id: 'gemini-pro', match: /gemini[\s._-]*(?:2\.5|3|4)[\s._-]*(?:pro|neon|ultra)/i, input: 1.25, cacheRead: 0.3125, output: 10.0 },
+  { id: 'gemini-pro', match: /(?:gemini(?:[\s._-]*(?:2\.5|3(?:\.\d+)?|4))?[\s._-]*(?:pro|neon|carbon|ultra)|\borchestrator\b)/i, input: 1.25, cacheRead: 0.3125, output: 10.0 },
   { id: 'gemini-flash-lite', match: /gemini.*flash[\s._-]*lite/i, input: 0.075, cacheRead: 0.01875, output: 0.3 },
-  { id: 'gemini-flash', match: /gemini.*flash/i, input: 0.15, cacheRead: 0.0375, output: 0.6 },
+  { id: 'gemini-flash', match: /gemini.*(?:flash|helium|hydrogen)/i, input: 0.15, cacheRead: 0.0375, output: 0.6 },
   { id: 'claude-opus', match: /claude.*opus/i, input: 15.0, cacheRead: 1.5, output: 75.0 },
   { id: 'claude-sonnet', match: /claude.*sonnet/i, input: 3.0, cacheRead: 0.3, output: 15.0 },
   { id: 'claude-haiku', match: /claude.*haiku/i, input: 0.8, cacheRead: 0.08, output: 4.0 },

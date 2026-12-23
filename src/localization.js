@@ -20,6 +20,7 @@
     '[data-testid*="conversation-row"]', '[data-testid*="artifact-content"]', '[data-testid*="file-content"]',
     '[data-testid*="file-tree"]', '[data-testid*="project-row"]', '[data-testid*="project-name"]',
     '[data-testid="project-header"]', '[data-testid="project-selector-trigger"]', '[data-testid="project-branch-picker"]',
+    '[data-testid="branch-pill-trigger"]', '[data-testid="branch-pill-label"]', '[data-testid="branch-repo-label"]',
     '[data-testid="model-selector-trigger"]', '[data-aw-owned]', '#ag-local-context-card',
     '[data-testid*="project-title"]', '[data-testid*="terminal-output"]', '[data-testid*="editor-content"]',
     '[data-testid="breadcrumb-segment"]', '[data-cascade-id]', '[data-project-id]', '.cm-editor', '.tiptap',

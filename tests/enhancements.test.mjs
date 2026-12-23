@@ -438,6 +438,9 @@ test('model-picker parses efforts, clusters models by base name, and validates p
   assert.match(raw, /cmp-effort-box/);
   assert.match(raw, /推理等级/);
   assert.match(raw, /buildOrchestrators/);
+  assert.match(raw, /model-selector-orchestrator/);
+  assert.match(raw, /orchestrator-picker-default/);
+  assert.match(raw, /hydrogen/);
   assert.match(raw, /cmp-foot-btn/);
   assert.match(raw, /View Usage/);
 
@@ -448,9 +451,9 @@ test('model-picker parses efforts, clusters models by base name, and validates p
   assert.doesNotMatch(panelRaw, /\.ag-select \{[^}]*max-width:48%/);
 });
 
-test('Antigravity 2.37-2.40 i18n, dynamic banners, privacy sync, and layout compatibility', () => {
+test('Antigravity 2.37-2.43 i18n, dynamic banners, privacy sync, pricing, and layout compatibility', () => {
   const dict = JSON.parse(fs.readFileSync(path.join(srcDir, 'i18n.json'), 'utf8'));
-  assert.ok(Object.keys(dict).length >= 1980);
+  assert.ok(Object.keys(dict).length >= 2120);
   assert.equal(dict['Fork in Current Folder'], '在当前文件夹创建分支');
   assert.equal(dict['Fork in New Git Worktree'], '在新的 Git Worktree 创建分支');
   assert.equal(dict['Customize Sidebar'], '自定义侧边栏');
@@ -470,6 +473,21 @@ test('Antigravity 2.37-2.40 i18n, dynamic banners, privacy sync, and layout comp
   assert.equal(dict['Allowed models'], '允许的模型');
   assert.equal(dict['Banked Resets'], '储备重置');
   assert.equal(dict['Use reset'], '使用重置');
+  // Antigravity 2.43.0 新增词条与模型单价兼容
+  assert.equal(dict['Computer Use'], '电脑操控');
+  assert.equal(dict['Add marketplace'], '添加插件市场');
+  assert.equal(dict['Dictation languages'], '语音输入语言');
+  assert.equal(dict['Seasonal touches'], '季节性点缀');
+  assert.equal(dict['Snooze'], '延后提醒');
+  assert.equal(dict['Browse MCP resources'], '浏览 MCP 资源');
+
+  const { matchPricing } = require(path.join(srcDir, 'pricing.cjs'));
+  assert.equal(matchPricing('Gemini Neon (High)')?.id, 'gemini-pro');
+  assert.equal(matchPricing('Gemini Carbon (Medium)')?.id, 'gemini-pro');
+  assert.equal(matchPricing('Orchestrator (Neon)')?.id, 'gemini-pro');
+  assert.equal(matchPricing('Gemini Helium (High)')?.id, 'gemini-flash');
+  assert.equal(matchPricing('Gemini Hydrogen (Medium)')?.id, 'gemini-flash');
+  assert.equal(matchPricing('Claude Opus 5.5 (High)')?.id, 'claude-opus');
 
   const locRaw = fs.readFileSync(path.join(srcDir, 'localization.js'), 'utf8');
   assert.match(locRaw, /RE_FORKED_FROM/);
@@ -484,6 +502,9 @@ test('Antigravity 2.37-2.40 i18n, dynamic banners, privacy sync, and layout comp
   const appRaw = fs.readFileSync(path.join(srcDir, 'appearance.js'), 'utf8');
   assert.match(appRaw, /nativeRows\.length>=2 && nativeRows\.length<=18/);
   assert.match(appRaw, /Context and quota/);
+  assert.match(appRaw, /主题/);
+  assert.match(appRaw, /字体大小/);
+  assert.match(appRaw, /季节性点缀/);
 
   // Antigravity 2.40.0 将本地 Hub 窗口来源从 https://127.0.0.1 切换为 http://127.0.0.1，所有页面脚本需同时兼容 http:/https:
   for (const file of ['appearance.js', 'localization.js', 'model-picker.js', 'native-rename.js', 'panel.js', 'quota.js', 'title-format.js', 'title-session.js', 'workbench-extras.js']) {

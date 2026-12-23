@@ -96,7 +96,7 @@
       }
     }
     for(const scope of new Set(scopes)){
-      if(![...scope.querySelectorAll('button,[role="button"],h1,h2')].some(n=>/^(General|Models|Settings|系统设置|模型配置|常规设置)$/i.test(clean(n.textContent))))continue;
+      if(![...scope.querySelectorAll('button,[role="button"],h1,h2')].some(n=>/^(General|Models|Settings|Account|系统设置|设置|模型配置|模型|常规设置|常规|账号)$/i.test(clean(n.textContent))))continue;
       for(const leaf of scope.querySelectorAll('span,small,p,div')){
         if(leaf.childElementCount||!visible(leaf)||leaf.closest(deny))continue;
         const address=clean(leaf.textContent);if(address.length>254||!mail.test(address))continue;

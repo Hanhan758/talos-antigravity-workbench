@@ -15,7 +15,7 @@ TALOS Antigravity 桌面工作台是由 TALOS System 维护的非官方、无侵
 
 ### 1. 简体中文 / 英文免重启切换
 
-- **外置词典**：`src/i18n.json` 维护 1,980+ 条翻译词条，覆盖 Antigravity App 2.40.0 主菜单、左侧栏与内联插件折叠、内置浏览器标签静音、长对话回到顶部、自定义菜单、设置搜索、对话分支（Fork）、个人 Gemini API 密钥、权限预设、Swarm 协作面板，以及额度耗尽与 AI 积分提示。翻译时跳过代码块、终端、用户输入与文件路径。
+- **外置词典**：`src/i18n.json` 维护 2,120+ 条翻译词条，覆盖 Antigravity App 2.43.0 主菜单、左侧栏与内联插件折叠、插件市场与 MCP 侧边栏应用、电脑操控（Computer Use）、语音模式与原生听写、内置浏览器与 Chrome Cookie 导入、长对话回到顶部、自定义菜单、设置搜索、对话分支（Fork）与分组/延后（Snooze）、个人 Gemini API 密钥、权限预设、Swarm 协作面板，以及储备重置与 AI 积分提示。翻译时跳过代码块、终端、用户输入与文件路径。
 - **实时切换与个人覆写**：在「系统设置 → 外观界面」底部提供 `EN` | `中文` 切换控件，点击后即时生效并持久化。在 `user/` 目录放置 `i18n.override.json` 或 `custom.css` 可覆写默认词条与样式，升级时不覆盖，保存后免重启热重载。
 
 ### 2. 工作台主题、字体预设与模型选择器增强
@@ -75,7 +75,7 @@ TALOS Antigravity 桌面工作台是由 TALOS System 维护的非官方、无侵
 
 ### Windows
 
-**前置条件**：适用于 Windows 10/11 64 位系统，已适配 Antigravity App 2.38.0 – 2.40.0（通过 Google LLC Authenticode 签名校验），并保留对 2.37.0 x64 / ARM64 安装包的兼容。请先安装官方桌面版 [Antigravity App](https://antigravity.google/download)。
+**前置条件**：适用于 Windows 10/11 64 位系统，已适配 Antigravity App 2.38.0 – 2.43.0（通过 Google LLC Authenticode 签名校验），并保留对 2.37.0 x64 / ARM64 安装包的兼容。请先安装官方桌面版 [Antigravity App](https://antigravity.google/download)。
 
 1. 打开系统「设置 → 系统 → 系统信息」确认处理器架构，从上方表格下载对应的 Windows x64 或 ARM64 预编译包（内含 Rust 可执行文件与 SQLite）。
 2. 解压 ZIP 后，双击根目录的 `Install-Windows.cmd`。安装程序会自动查找官方应用并在当前用户的开始菜单创建入口。

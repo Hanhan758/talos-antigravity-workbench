@@ -14,6 +14,7 @@
   let catalog = [];
   let orchestrators = [];
   let activeOrchestratorIdx = 0;
+  let orchestratorSelected = false;
   let catalogSource = 'none';
   let catalogVersion = 0;
   let activeBase = '';
@@ -148,7 +149,7 @@
   }
 
   function isNewModelName(name) {
-    return /\b(?:neon|helium|orchestrator)\b/i.test(name || '');
+    return /\b(?:neon|helium|hydrogen|orchestrator)\b/i.test(name || '');
   }
 
   function tierBadgeText(tier, en) {
@@ -520,11 +521,11 @@
     }
   }
 
-  async function applyNativeSelection(baseName, tierObj) {
+  async function applyNativeSelection(baseName, tierObj, subTargetLabel = null) {
     const trigger = findTrigger();
     if (!trigger) return false;
     if (applyingSelection) {
-      pendingSelection = { baseName, tierObj };
+      pendingSelection = { baseName, tierObj, subTargetLabel };
       return false;
     }
     applyingSelection = true;
@@ -540,22 +541,40 @@
       const allOpts = await ensureNativeMenuOpen(trigger);
       if (!allOpts) { failReason = 'menu-not-open'; dismissNativeMenu(); return false; }
 
+      const isOrchRequest = /^orchestrator\b/i.test(baseName);
+      if (isOrchRequest && subTargetLabel) {
+        const targetKey = clean(subTargetLabel).toLowerCase();
+        const orchRows = allOpts.filter(o => /orchestrator/i.test(clean(o.textContent)) && !/^orchestrator\s+settings$/i.test(clean(o.textContent)));
+        if (orchRows.length > 1) {
+          const flatOrch = orchRows.find(o => clean(o.textContent).toLowerCase().includes(targetKey));
+          if (flatOrch) { activateItem(flatOrch); switched = true; return true; }
+        }
+      }
+
       // 1. 若原生菜单本身为平铺多项，直接点对应项
-      const sameBaseRows = allOpts.filter(o => parseModelOption(o.textContent, false)?.base?.toLowerCase() === baseName.toLowerCase());
+      const sameBaseRows = isOrchRequest ? [] : allOpts.filter(o => parseModelOption(o.textContent, false)?.base?.toLowerCase() === baseName.toLowerCase());
       if (sameBaseRows.length > 1 && tierObj) {
         const flatMatch = sameBaseRows.find(o => matchTierText(o.textContent, tierObj));
         if (flatMatch) { activateItem(flatMatch); switched = true; return true; }
       }
 
-      // 2. Antigravity 2.35.2 二级菜单：定位对应基础模型父行
-      const parentRow = sameBaseRows[0] || allOpts.find(o => {
-        const p = parseModelOption(o.textContent, true);
-        return p && p.base.toLowerCase() === baseName.toLowerCase();
-      }) || allOpts.find(o => clean(o.textContent).toLowerCase().includes(baseName.toLowerCase()));
+      // 2. 二级菜单父行定位（含 Antigravity 2.43.0 折叠式 model-selector-orchestrator 父行）
+      const parentRow = isOrchRequest
+        ? (allOpts.find(o => o.getAttribute('data-testid') === 'model-selector-orchestrator')
+            || allOpts.find(o => /^orchestrator\b/i.test(clean(o.textContent)) && !/^orchestrator\s+settings$/i.test(clean(o.textContent))))
+        : (sameBaseRows[0] || allOpts.find(o => {
+            const p = parseModelOption(o.textContent, true);
+            return p && p.base.toLowerCase() === baseName.toLowerCase();
+          }) || allOpts.find(o => clean(o.textContent).toLowerCase().includes(baseName.toLowerCase())));
       if (!parentRow) { failReason = `no-row(${allOpts.length})`; dismissNativeMenu(); return false; }
 
-      const entry = catalog.find(m => m.base.toLowerCase() === baseName.toLowerCase());
-      if (!tierObj || (entry && entry.efforts.length <= 1)) {
+      const entry = isOrchRequest ? null : catalog.find(m => m.base.toLowerCase() === baseName.toLowerCase());
+      if (!isOrchRequest && (!tierObj || (entry && entry.efforts.length <= 1))) {
+        activateItem(parentRow);
+        switched = true;
+        return true;
+      }
+      if (isOrchRequest && !subTargetLabel) {
         activateItem(parentRow);
         switched = true;
         return true;
@@ -596,13 +615,34 @@
       let nextOpts = await waitFor(findFreshSubItems, 300, 25);
 
       // 若悬停+ArrowRight 尚未展开（例如点击下钻式菜单），补一次点击展开子菜单
-      if (!nextOpts) {
+      if (!nextOpts && !isOrchRequest) {
         parentRow.click();
         nextOpts = await waitFor(findFreshSubItems, 300, 25);
       }
 
       if (!nextOpts) {
+        if (isOrchRequest) {
+          activateItem(parentRow);
+          switched = true;
+          return true;
+        }
         failReason = 'submenu-not-open';
+        dismissNativeMenu();
+        return false;
+      }
+      if (isOrchRequest) {
+        const targetKey = clean(subTargetLabel).toLowerCase();
+        const orchTarget = (/^default\b/i.test(targetKey)
+          ? nextOpts.find(o => o.getAttribute('data-testid') === 'orchestrator-picker-default' || /\bdefault\b/i.test(o.textContent))
+          : null)
+          || nextOpts.find(o => (o.getAttribute('data-model-base') || o.getAttribute('data-model-label') || '').toLowerCase().includes(targetKey))
+          || nextOpts.find(o => clean(o.textContent).toLowerCase().includes(targetKey));
+        if (orchTarget) {
+          activateItem(orchTarget);
+          switched = true;
+          return true;
+        }
+        failReason = `no-orch(${nextOpts.map(o => clean(o.textContent).slice(0, 12)).join('/')})`;
         dismissNativeMenu();
         return false;
       }
@@ -631,7 +671,7 @@
         if (pendingSelection) {
           const next = pendingSelection;
           pendingSelection = null;
-          void applyNativeSelection(next.baseName, next.tierObj);
+          void applyNativeSelection(next.baseName, next.tierObj, next.subTargetLabel);
         }
       }, 130);
     }
@@ -728,11 +768,12 @@
         row.append(left, right);
         row.addEventListener('click', () => {
           activeOrchestratorIdx = idx;
+          orchestratorSelected = true;
           statusNote = '';
           view = 'unified';
           renderCard();
           positionCard();
-          void applyNativeSelection(orch.rawText, null);
+          void applyNativeSelection('Orchestrator', null, orch.label);
         });
         list.append(row);
       });
@@ -772,8 +813,8 @@
 
     const list = node('div', 'cmp-model-list');
     for (const m of catalog) {
-      const isSelected = m.base === entry.base;
-      const rowTier = isSelected ? eff : m.efforts[Math.min(activeEffortIdx, m.efforts.length - 1)] || m.efforts[0];
+      const isSelected = !orchestratorSelected && m.base === entry.base;
+      const rowTier = m.base === entry.base ? eff : m.efforts[Math.min(activeEffortIdx, m.efforts.length - 1)] || m.efforts[0];
       const row = node('button', 'cmp-mrow');
       row.type = 'button';
       row.setAttribute('aria-selected', String(isSelected));
@@ -792,6 +833,7 @@
       row.append(left, right);
       row.addEventListener('click', () => {
         const nextIdx = Math.min(activeEffortIdx, m.efforts.length - 1);
+        orchestratorSelected = false;
         activeBase = m.base;
         activeEffortIdx = nextIdx;
         statusNote = '';
@@ -806,17 +848,20 @@
       const activeOrch = orchestrators[activeOrchestratorIdx] || orchestrators[0];
       const row = node('button', 'cmp-mrow');
       row.type = 'button';
-      row.setAttribute('aria-selected', 'false');
+      row.setAttribute('aria-selected', String(orchestratorSelected));
       const left = node('span', 'cmp-mrow-left');
       left.append(makeProviderIcon('Orchestrator'), node('span', 'cmp-mrow-name', 'Orchestrator'));
       if (activeOrch?.label) left.append(node('span', 'cmp-mrow-sub', activeOrch.label));
       if (activeOrch?.isNew) left.append(node('span', 'cmp-new-pill', 'New'));
       const right = node('span', 'cmp-mrow-right');
+      if (orchestratorSelected) right.append(node('span', 'cmp-check', '✓'));
       right.append(node('span', '', '›'));
       row.append(left, right);
       row.addEventListener('click', () => {
         if (orchestrators.length === 1) {
-          void applyNativeSelection(activeOrch.rawText, null);
+          orchestratorSelected = true;
+          renderCard();
+          void applyNativeSelection('Orchestrator', null, activeOrch.label);
         } else {
           view = 'orchestrator';
           renderCard();
@@ -910,6 +955,7 @@
         const p = Number.isFinite(e.clientX) ? posFromClientX(e.clientX) : g.lastIdx / (effs.length - 1);
         const idx = Math.round(p * (effs.length - 1));
         const wasPeak = !!effs[activeEffortIdx]?.peak;
+        orchestratorSelected = false;
         activeEffortIdx = idx;
         setPos(idx / (effs.length - 1), idx, !wasPeak && !!effs[idx].peak);
         void applyNativeSelection(entry.base, effs[idx]);
@@ -985,7 +1031,7 @@
     gaugeSvg.setAttribute('height', '14');
     gaugeSvg.setAttribute('aria-hidden', 'true');
     gaugeSvg.innerHTML = '<path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" d="M2.5 11.5a6 6 0 1 1 11 0M8 8l2.8-2.4"/>';
-    usageLeft.append(gaugeSvg, node('span', '', en ? 'View Usage' : 'View Usage'));
+    usageLeft.append(gaugeSvg, node('span', '', en ? 'View Usage' : '查看用量'));
     usageBtn.append(usageLeft, node('span', '', '›'));
     usageBtn.addEventListener('click', () => {
       closeCard();
@@ -1010,13 +1056,19 @@
       void ensureNativeMenuOpen(trigger);
       return;
     }
-    const curParsed = parseModelOption(trigger.textContent || '', true);
+    const rawTrigger = clean(trigger.getAttribute('data-model-label') || trigger.textContent || '');
+    orchestratorSelected = /^orchestrator\b/i.test(rawTrigger);
+    if (orchestratorSelected && orchestrators.length) {
+      const oIdx = orchestrators.findIndex(o => rawTrigger.toLowerCase().includes(o.label.toLowerCase()));
+      if (oIdx >= 0) activeOrchestratorIdx = oIdx;
+    }
+    const curParsed = orchestratorSelected ? null : parseModelOption(rawTrigger, true);
     const matched = curParsed && catalog.find(m => m.base.toLowerCase() === curParsed.base.toLowerCase());
     if (matched) {
       activeBase = matched.base;
       const idx = curParsed.tier ? matched.efforts.findIndex(e => e.key === curParsed.tier.key) : 1;
       activeEffortIdx = idx >= 0 ? idx : Math.min(1, matched.efforts.length - 1);
-    } else {
+    } else if (!activeBase || !catalog.some(m => m.base === activeBase)) {
       activeBase = catalog[0].base;
       activeEffortIdx = Math.min(1, catalog[0].efforts.length - 1);
     }

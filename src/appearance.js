@@ -369,8 +369,8 @@
     const deny='[data-aw-owned],[data-markdown-root],.markdown,.prose,#ag-local-context-card,[contenteditable="true"]';
     const leaves=[...document.querySelectorAll('span,div,p,label,h3,h4')].filter(el=>
       !el.childElementCount && !el.closest(deny) && shown(el));
-    const themeLeaves=leaves.filter(el=>/^(Theme|Theme Mode|主题模式)$/i.test((el.textContent||'').trim()));
-    const bottomLeaves=leaves.filter(el=>/^(Font Size|字号|Contrast|对比度|Typeface|字体|Context and quota(?: indicator)?|上下文与额度(?:指示器)?)$/i.test((el.textContent||'').trim()));
+    const themeLeaves=leaves.filter(el=>/^(Theme|Theme Mode|主题模式|主题)$/i.test((el.textContent||'').trim()));
+    const bottomLeaves=leaves.filter(el=>/^(Font Size|字号|字体大小|Contrast|对比度|Typeface|字体|Context and quota(?: indicator)?|上下文[与和](?:额度|配额)(?:指示器)?|Seasonal touches|季节性点缀)$/i.test((el.textContent||'').trim()));
     if(!themeLeaves.length || !bottomLeaves.length) return null;
     for(const tLeaf of themeLeaves) {
       for(const bLeaf of bottomLeaves) {

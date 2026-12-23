@@ -3,8 +3,8 @@
   const ctrl='button,a,[role="button"],[role="link"],[tabindex="0"],[class*="cursor-pointer"]';
   const rows='[data-testid="conversation-row-sidebar"]', projects='[data-testid="project-header"]';
   const editor='[id="antigravity.agentSidePanelInputBox"]';
-  const words={new:['New Conversation','New chat','新建对话','新聊天'], automation:['Automations','自动化任务','自动化'],
-    custom:['Customizations','技能与自定义','自定义'], settings:['Settings','Global Settings','系统设置','设置','全局设置']};
+  const words={new:['New Conversation','New chat','发起新对话','新建对话','新对话','新聊天'], automation:['Automations','Automation','自动化任务','自动化'],
+    custom:['Customizations','技能与自定义','自定义','自定义项'], settings:['Settings','Global Settings','系统设置','设置','全局设置']};
   const blocked='[role="dialog"],dialog,[contenteditable="true"],[data-markdown-root],.prose,.markdown';
   const txt=e=>(e?.textContent||'').trim().replace(/\s+/g,' ');
   const vis=e=>!!(e?.isConnected && e.getClientRects().length && getComputedStyle(e).visibility!=='hidden');
@@ -208,14 +208,14 @@
   }
   function pinned(){
     const list=nativeRows().filter(r=>r.matches('[data-pinned="true"],[aria-roledescription="pinned"]')||
-      r.querySelector('[data-testid*="unpin"],[aria-label="Unpin"],[aria-label="取消置顶"],[title="取消置顶"],svg.lucide-pin'));
+      r.querySelector('[data-testid*="unpin"],[aria-label="Unpin"],[aria-label="取消置顶"],[aria-label="取消固定"],[title="取消置顶"],[title="取消固定"],svg.lucide-pin'));
     return list;
   }
   function pins(){
     if(mode!=='codex'){fav.hidden=true;return;}
     // 上游已有置顶分组（含 2.39.0 新版左侧栏 Pinned 分组）时保留其原始行和菜单，避免重复。
     const heading=host.querySelector('[data-testid*="pinned-section"],[data-testid="pinned-conversations"]') ||
-      [...host.querySelectorAll('h2,h3,h4,button,[role="heading"],span')].find(n=>!n.closest(own+','+rows)&&n.childElementCount===0&&/^(?:Pinned|Pinned Conversations|置顶|置顶对话)(?:\s*\(\d+\)|\s+\d+)?$/i.test(txt(n))&&vis(n));
+      [...host.querySelectorAll('h2,h3,h4,button,[role="heading"],span')].find(n=>!n.closest(own+','+rows)&&n.childElementCount===0&&/^(?:Pinned|Pinned Conversations|置顶|置顶对话|已固定)(?:\s*\(\d+\)|\s+\d+)?$/i.test(txt(n))&&vis(n));
     if(heading){fav.hidden=true;return;}
     const list=pinned();
     const isEn = window.__agLocalZhControl?.getLang?.() === 'en';
@@ -255,7 +255,7 @@
   const companion=homeCompanion();
 
   function updateHome(){
-    const ids=['project-selector-trigger','location-selector-trigger','project-branch-picker'];
+    const ids=['project-selector-trigger','location-selector-trigger','project-branch-picker','branch-pill-trigger'];
     const composer=[...document.querySelectorAll(editor)].find(vis);
     const greeting=document.querySelector('[data-testid="home-greeting"]') || document.querySelector('[data-testid="home-splash-content"]');
     if(mode!=='claude'||!composer||!greeting||/\/c\/[a-f\d-]{36}/i.test(location.pathname)){
@@ -276,8 +276,8 @@
         group.lastElementChild.title='查看项目会话 · '+name;
       }
       for(const n of triggers){
-        const id=n.getAttribute('data-testid'),symbol=id==='project-branch-picker'?'branch':'folder';
-        const prefix=id==='location-selector-trigger'?'工作位置':id==='project-branch-picker'?'工作分支':'工作项目';
+        const id=n.getAttribute('data-testid'),isBranch=id==='project-branch-picker'||id==='branch-pill-trigger',symbol=isBranch?'branch':'folder';
+        const prefix=id==='location-selector-trigger'?'工作位置':isBranch?'工作分支':'工作项目';
         const btn=action(symbol,prefix+' · '+controlLabel(n),()=>[...document.querySelectorAll(editor)].find(vis)?.querySelector('[data-testid="'+id+'"]')?.click());
         btn.append(icon('arrow'));links.append(btn);
       }

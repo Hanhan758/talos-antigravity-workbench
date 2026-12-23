@@ -186,7 +186,27 @@ fn long_history_stays_bounded_and_wal_reads_only_committed_rows() {
 fn pricing_rounds_binary_midpoints_as_javascript() {
     let sample = json!({"state":"ready", "session":{"input":25000}, "turns":[]});
     assert_eq!(
-        usage::with_cost(sample, "Gemini 4 Neon")["cost"]["session"]["totalUsd"],
+        usage::with_cost(sample.clone(), "Gemini 4 Neon")["cost"]["session"]["totalUsd"],
         0.0313
+    );
+    assert_eq!(
+        usage::with_cost(sample.clone(), "Gemini Neon (High)")["cost"]["session"]["rateId"],
+        "gemini-pro"
+    );
+    assert_eq!(
+        usage::with_cost(sample.clone(), "Gemini Carbon (Medium)")["cost"]["session"]["rateId"],
+        "gemini-pro"
+    );
+    assert_eq!(
+        usage::with_cost(sample.clone(), "Orchestrator (Neon)")["cost"]["session"]["rateId"],
+        "gemini-pro"
+    );
+    assert_eq!(
+        usage::with_cost(sample.clone(), "Gemini Helium (High)")["cost"]["session"]["rateId"],
+        "gemini-flash"
+    );
+    assert_eq!(
+        usage::with_cost(sample, "Gemini Hydrogen (Medium)")["cost"]["session"]["rateId"],
+        "gemini-flash"
     );
 }
