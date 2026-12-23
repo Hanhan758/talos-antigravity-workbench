@@ -6,6 +6,9 @@ import Foundation
 enum Outcome: String { case passed, blocked, failed }
 typealias Snapshot = [String: Any]
 let env = ProcessInfo.processInfo.environment
+let languageGroup: Set<String> = ["Interface Language","界面语言"]
+let themeGroup: Set<String> = ["Workspace Theme","工作台主题"]
+let nativePairs = [("Appearance","外观界面"),("General","常规设置"),("Keyboard shortcuts","快捷键"),("Theme","主题模式")]
 
 func report(_ message: String) {
     print(message)
@@ -62,17 +65,21 @@ struct Harness {
     var panel: Snapshot { snapshot()["panel"] as? Snapshot ?? [:] }
 
     // Match allowlisted labels only. Never enter an editor, log AX text or capture a screen.
-    func find(_ labels: Set<String>, roles: Set<String>, scroll: Bool = false) -> AXUIElement? {
+    func find(_ labels: Set<String>, roles: Set<String>, scroll: Bool = false, group: Set<String> = []) -> AXUIElement? {
         for win in childElements(app, "AXWindows") {
             guard let viewport = bounds(win) else { continue }
-            var queue = [win]
+            var queue = [(win,group.isEmpty)]
             var next = 0
             while next < queue.count && next < 3000 {
-                let item = queue[next]
+                let (item, scoped) = queue[next]
                 next += 1
                 let role = attribute(item, "AXRole") as? String ?? ""
                 if ["AXTextField", "AXTextArea", "AXSecureTextField"].contains(role) { continue }
-                if roles.contains(role) {
+                let isGroup = ["AXRadioGroup","AXGroup"].contains(role)
+                let within = scoped || (isGroup && ["AXTitle","AXDescription"].contains {
+                    key in group.contains(attribute(item,key) as? String ?? "")
+                })
+                if within && roles.contains(role) {
                     var keys = ["AXTitle", "AXDescription", "AXHelp"]
                     if role == "AXStaticText" { keys.append("AXValue") }
                     if keys.contains(where: { key in
@@ -84,14 +91,14 @@ struct Harness {
                            (attribute(item, "AXEnabled") as? Bool) != false { return item }
                     }
                 }
-                queue.append(contentsOf: childElements(item, "AXChildren"))
+                queue.append(contentsOf: childElements(item, "AXChildren").map { ($0,within) })
             }
         }
         return nil
     }
 
-    func press(_ labels: Set<String>, roles: Set<String> = ["AXButton","AXLink","AXTab","AXRadioButton","AXPopUpButton"]) -> Bool {
-        guard let item = find(labels, roles: roles, scroll: true) else { return false }
+    func press(_ labels: Set<String>, roles: Set<String> = ["AXButton","AXLink","AXTab","AXRadioButton","AXPopUpButton"], group: Set<String> = []) -> Bool {
+        guard let item = find(labels, roles: roles, scroll: true, group:group) else { return false }
         return AXUIElementPerformAction(item, kAXPressAction as CFString) == .success
     }
 
@@ -104,21 +111,20 @@ struct Harness {
         }
     }
 
-    func selected(_ labels: Set<String>) -> Bool {
-        guard let radio = find(labels, roles: ["AXRadioButton"]) else { return false }
+    func selected(_ labels: Set<String>, group:Set<String>) -> Bool {
+        guard let radio = find(labels, roles: ["AXRadioButton"], group:group) else { return false }
         return (attribute(radio,"AXValue") as? NSNumber)?.boolValue == true
     }
 
     func nativeLabels() -> Set<String> {
-        let pairs = [("Appearance","外观界面"),("General","常规设置"),("Keyboard shortcuts","快捷键"),("Theme","主题模式")]
         let roles: Set<String> = ["AXStaticText","AXButton","AXLink","AXTab","AXRadioButton","AXHeading"]
-        return Set(pairs.flatMap { [$0.0,$0.1] }.filter { find([$0],roles:roles) != nil })
+        return Set(nativePairs.flatMap { [$0.0,$0.1] }.filter { find([$0],roles:roles) != nil })
     }
 
     func settings() -> Bool {
         func locate() -> Bool {
             return appearance["settingsInjected"] as? Bool == true &&
-                find(["EN","中文"], roles:["AXRadioButton"], scroll:true) != nil
+                find(["EN","中文"], roles:["AXRadioButton"], scroll:true, group:languageGroup) != nil
         }
         if locate() { return true }
         if !press(["Settings","系统设置","设置","Global Settings","全局设置"]) { key(43,flags:.maskCommand) }
@@ -133,8 +139,8 @@ struct Harness {
         var evidence = [String:Set<String>]()
         for lang in order {
             let caption: Set<String> = [lang == "en" ? "EN" : "中文"]
-            guard press(caption,roles:["AXRadioButton"]) else { return (.blocked,"language radio inaccessible") }
-            guard until(12, { appearance["lang"] as? String == lang && selected(caption) }) else {
+            guard press(caption,roles:["AXRadioButton"], group:languageGroup) else { return (.blocked,"language radio inaccessible") }
+            guard until(12, { appearance["lang"] as? String == lang && selected(caption,group:languageGroup) }) else {
                 return (.failed,"language radio or runtime did not acknowledge the selection")
             }
             let expected: Set<String> = lang == "en" ? ["Appearance","General","Keyboard shortcuts","Theme"] : ["外观界面","常规设置","快捷键","主题模式"]
@@ -143,8 +149,7 @@ struct Harness {
             }
             evidence[lang] = nativeLabels()
         }
-        let pairs = [("Appearance","外观界面"),("General","常规设置"),("Keyboard shortcuts","快捷键"),("Theme","主题模式")]
-        let changed = pairs.contains { en, zh in
+        let changed = nativePairs.contains { en, zh in
             evidence["en"]?.contains(en) == true && evidence["en"]?.contains(zh) == false &&
             evidence["zh"]?.contains(zh) == true && evidence["zh"]?.contains(en) == false
         }
@@ -155,11 +160,11 @@ struct Harness {
     func testThemes() -> (Outcome,String) {
         let captions: [(String,Set<String>)] = [("claude",["Claude","Claude 风格"]),("codex",["Codex","Codex 风格"]),("google",["Google","原生","Google 原生"])]
         for (mode, names) in captions {
-            guard press(names,roles:["AXRadioButton"]) else { return (.blocked,"theme radio inaccessible: " + mode) }
+            guard press(names,roles:["AXRadioButton"], group:themeGroup) else { return (.blocked,"theme radio inaccessible: " + mode) }
             guard until(12, {
                 let state = appearance
                 return state["mode"] as? String == mode && state["renderedTheme"] as? String == mode &&
-                       state["styleMounted"] as? Bool == true && selected(names)
+                       state["styleMounted"] as? Bool == true && selected(names,group:themeGroup)
             }) else { return (.failed,"theme selection and computed theme did not agree: " + mode) }
         }
         return (.passed,"Claude, Codex and Google selected through visible radios and confirmed by rendered styles")
