@@ -315,7 +315,11 @@ impl Workbench {
             w.models = models.clone();
         }
         // 诊断文件只包含枚举、计数、布尔值和白名单界面标签。
-        let mut appearance_summary = json!({"styleMounted":snapshot["styleMounted"]==true});
+        let rendered_theme = snapshot["renderedTheme"]
+            .as_str()
+            .filter(|mode| matches!(*mode, "google" | "claude" | "codex"));
+        let mut appearance_summary =
+            json!({"styleMounted":snapshot["styleMounted"]==true,"renderedTheme":rendered_theme});
         for key in [
             "mode",
             "lang",

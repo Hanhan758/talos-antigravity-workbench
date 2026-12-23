@@ -73,3 +73,23 @@ test('已切换的会话忽略旧数据，用户词典完整到达页面，状�
     assert.ok(!diagnostic.includes(privateValue));
   }
 });
+
+
+test('主题诊断分别核对根元素与实际生效的样式规则', () => {
+  let attr = 'claude', theme = 'claude', accent = '#b45e40';
+  const document = {documentElement: {getAttribute: () => attr}};
+  const window = {getComputedStyle: () => ({
+    getPropertyValue: key => key === '--aw-rendered-theme' ? theme : accent
+  })};
+  const detected = () => probe(window, document, false).renderedTheme;
+  assert.equal(detected(), 'claude');
+  theme = 'codex';
+  assert.equal(detected(), null);
+  attr = 'codex';
+  assert.equal(detected(), 'codex');
+  accent = '';
+  assert.equal(detected(), null);
+  attr = null;
+  theme = '';
+  assert.equal(detected(), 'google');
+});
